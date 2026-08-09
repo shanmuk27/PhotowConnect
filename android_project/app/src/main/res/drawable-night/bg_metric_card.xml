@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark mode: metric card uses dark surface with outline variant border -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/md_theme_dark_surface" />
+    <stroke android:width="1dp" android:color="@color/md_theme_dark_outlineVariant" />
+    <corners android:radius="20dp" />
+    <padding
+        android:left="14dp"
+        android:top="14dp"
+        android:right="14dp"
+        android:bottom="14dp" />
+</shape>

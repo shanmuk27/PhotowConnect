@@ -13,7 +13,7 @@
     <string name="login_auto_role_hint">اپنے فون یا ای میل تہ پاس ورڈ سئتھ سائن اِن کرو۔ اسہ تہند اکاؤنٹ حسابس منز صحیح ہوم کھولون۔</string>
     <string name="login_identity_hint">فون یا ای میل</string>
     <string name="login_identity_required">فون/ای میل تہ پاس ورڈ درج کرو</string>
-    <string name="new_to_photoconnect">PhotoConnect منز نَو چھو؟</string>
+    <string name="new_to_photoconnect">TakerConnect منز نَو چھو؟</string>
     <string name="forgot_password">پاس ورڈ وسر گئو؟</string>
     <string name="or_continue_with">یا جاری رکھو</string>
     <string name="continue_with_google">Google سئتھ جاری رکھو</string>
@@ -59,8 +59,8 @@
     <string name="language_system_default">سسٹم ڈیفالٹ</string>
     <string name="language_search_hint">زبان تلاش کرو...</string>
     <string name="auth_language_button">زبان</string>
-    <string name="register_flow_title">PhotoConnect منز شامل گژھو</string>
-    <string name="register_flow_subtitle">تہند PhotoConnect اکاؤنٹ خٲطر آسان سیٹ اپ</string>
+    <string name="register_flow_title">TakerConnect منز شامل گژھو</string>
+    <string name="register_flow_subtitle">تہند TakerConnect اکاؤنٹ خٲطر آسان سیٹ اپ</string>
     <string name="register_role_client">بیہ ہائر کرُن چاہان</string>
     <string name="register_role_creator">بیہ کریئیٹر چھُس</string>
     <string name="register_role_footer">پلیٹ فارم کتھ پٲٹھ استعمال کران، انتخاب کرو۔</string>

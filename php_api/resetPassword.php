@@ -13,6 +13,7 @@ if (!is_array($input)) {
 $identity = trim((string)($input['identity'] ?? ''));
 $otp = trim((string)($input['otp'] ?? ''));
 $newPassword = (string)($input['new_password'] ?? '');
+$phoneVerificationToken = trim((string)($input['phone_verification_token'] ?? ''));
 
 if ($identity === '' || $otp === '' || $newPassword === '') {
     respond(false, 'Identity, OTP and new password are required', [], 422);
@@ -38,7 +39,10 @@ try {
     } else {
         $phone = normalize_phone_digits_string((string)$phone);
         rateLimit('password_reset_phone:' . $phone, 'password_reset_phone', 8, 600);
-        if (!pc_verify_stateless_otp($phone, $otp)) {
+        $phoneVerified = $phoneVerificationToken !== ''
+            ? pc_verify_verification_token($phoneVerificationToken, 'phone', $phone)
+            : pc_verify_stateless_otp($phone, $otp);
+        if (!$phoneVerified) {
             respond(false, 'Invalid or expired OTP', [], 400);
         }
     }

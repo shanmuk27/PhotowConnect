@@ -62,6 +62,7 @@ class VerificationActivity : AppCompatActivity() {
     private var needsBusiness = false
     private var needsOwnerAadhaar = false
     private var uploadedPostCount = -1
+    private var verificationLocked = false
 
     // State Variables
     private var pendingAadhaarUri: Uri? = null
@@ -118,6 +119,7 @@ class VerificationActivity : AppCompatActivity() {
         buildUI()
         updateDocumentUI(true)
         updateDocumentUI(false)
+        refreshVerificationStatus()
         if (hasNoUploadedPostsForPortfolio()) {
             showVerificationError(getString(R.string.verification_no_posts_error))
         }
@@ -158,6 +160,8 @@ class VerificationActivity : AppCompatActivity() {
     }
 
     private fun isFormValid(): Boolean {
+        if (verificationLocked) return false
+        if (hasNoRequiredVerificationWork()) return false
         if (role == "taker") {
             if (hasNoUploadedPostsForPortfolio()) return false
             val linkFilled = portfolioLink.isNotBlank()
@@ -172,6 +176,7 @@ class VerificationActivity : AppCompatActivity() {
     }
 
     private fun isFormPartiallyFilled(): Boolean {
+        if (verificationLocked) return false
         return portfolioLink.isNotBlank() || pendingAadhaarUri != null || pendingBusinessUri != null
     }
 
@@ -202,6 +207,114 @@ class VerificationActivity : AppCompatActivity() {
 
     private fun hasNoUploadedPostsForPortfolio(): Boolean =
         role == "taker" && needsPortfolio && uploadedPostCount == 0
+
+    private fun hasNoRequiredVerificationWork(): Boolean =
+        if (role == "taker") {
+            !needsPortfolio && !needsAadhaar
+        } else {
+            !needsBusiness && !needsOwnerAadhaar
+        }
+
+    private fun isVerifiedStage(stage: String?): Boolean =
+        stage?.lowercase() in setOf("verified", "trusted", "pro_verified", "business_verified")
+
+    private fun verificationStatusNeedsInput(status: String?): Boolean =
+        status.isNullOrBlank() ||
+            status.equals("not_submitted", ignoreCase = true) ||
+            status.equals("unverified", ignoreCase = true) ||
+            status.equals("rejected", ignoreCase = true)
+
+    private fun refreshVerificationStatus() {
+        lifecycleScope.launch {
+            val result = if (role == "taker") {
+                trustRepo.getTrustStatus(takerId = session.getTakerActorId(), cacheBust = System.currentTimeMillis())
+            } else {
+                trustRepo.getTrustStatus(clientId = session.getClientActorId(), cacheBust = System.currentTimeMillis())
+            }
+            if (result is Result.Success) {
+                val verified = if (role == "taker") {
+                    isVerifiedStage(result.data.takerTrust?.stage)
+                } else {
+                    isVerifiedStage(result.data.studioTrust?.stage)
+                }
+                if (verified) lockAlreadyVerified()
+                else if (role == "taker") {
+                    val trust = result.data.takerTrust
+                    applyLiveRequirements(
+                        portfolio = verificationStatusNeedsInput(trust?.portfolioStatus),
+                        aadhaar = verificationStatusNeedsInput(trust?.aadhaarStatus),
+                    )
+                } else {
+                    val trust = result.data.studioTrust
+                    applyLiveRequirements(
+                        business = verificationStatusNeedsInput(trust?.businessStatus),
+                        ownerAadhaar = verificationStatusNeedsInput(trust?.ownerAadhaarStatus),
+                    )
+                }
+                if (!verified && hasNoRequiredVerificationWork()) {
+                    showVerificationError(getString(R.string.verification_pending_review))
+                    updateSubmitState()
+                }
+            }
+        }
+    }
+
+    private fun applyLiveRequirements(
+        portfolio: Boolean = needsPortfolio,
+        aadhaar: Boolean = needsAadhaar,
+        business: Boolean = needsBusiness,
+        ownerAadhaar: Boolean = needsOwnerAadhaar,
+    ) {
+        if (
+            portfolio == needsPortfolio &&
+            aadhaar == needsAadhaar &&
+            business == needsBusiness &&
+            ownerAadhaar == needsOwnerAadhaar
+        ) {
+            updateSubmitState()
+            return
+        }
+        needsPortfolio = portfolio
+        needsAadhaar = aadhaar
+        needsBusiness = business
+        needsOwnerAadhaar = ownerAadhaar
+        rebuildVerificationContent()
+        updateSubmitState()
+    }
+
+    private fun rebuildVerificationContent() {
+        for (index in contentContainer.childCount - 1 downTo 0) {
+            if (contentContainer.getChildAt(index).id != R.id.cardVerificationError) {
+                contentContainer.removeViewAt(index)
+            }
+        }
+        aadhaarLabel = null
+        aadhaarPreview = null
+        aadhaarUploadBtn = null
+        aadhaarRemoveBtn = null
+        businessLabel = null
+        businessPreview = null
+        businessUploadBtn = null
+        businessRemoveBtn = null
+        buildUI()
+        updateDocumentUI(true)
+        updateDocumentUI(false)
+    }
+
+    private fun lockAlreadyVerified() {
+        verificationLocked = true
+        clearDrafts()
+        for (index in 0 until contentContainer.childCount) {
+            val child = contentContainer.getChildAt(index)
+            if (child.id != R.id.cardVerificationError) {
+                child.isEnabled = false
+                child.alpha = 0.55f
+            }
+        }
+        showVerificationError(getString(R.string.verification_already_complete_body))
+        btnSubmit.text = getString(R.string.verification_already_complete)
+        btnSubmit.isEnabled = false
+    }
 
     private fun showVerificationError(message: String) {
         errorText.text = message
@@ -475,6 +588,17 @@ class VerificationActivity : AppCompatActivity() {
     private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).toInt()
 
     private fun submitVerification() {
+        if (verificationLocked || hasNoRequiredVerificationWork()) {
+            showVerificationError(
+                if (verificationLocked) {
+                    getString(R.string.verification_already_complete_body)
+                } else {
+                    getString(R.string.verification_pending_review)
+                }
+            )
+            updateSubmitState()
+            return
+        }
         val finalLink = portfolioLink
         if (hasNoUploadedPostsForPortfolio()) {
             showVerificationError(getString(R.string.verification_no_posts_error))
@@ -579,10 +703,10 @@ class VerificationActivity : AppCompatActivity() {
             captureAadhaar.launch(uri)
         } catch (e: Exception) {
             e.printStackTrace()
-            android.widget.Toast.makeText(
+            Toast.makeText(
                 this,
                 getString(R.string.verification_camera_launch_failed, e.message ?: ""),
-                android.widget.Toast.LENGTH_LONG,
+                Toast.LENGTH_LONG,
             ).show()
         }
     }
@@ -597,10 +721,10 @@ class VerificationActivity : AppCompatActivity() {
             captureBusiness.launch(uri)
         } catch (e: Exception) {
             e.printStackTrace()
-            android.widget.Toast.makeText(
+            Toast.makeText(
                 this,
                 getString(R.string.verification_camera_launch_failed, e.message ?: ""),
-                android.widget.Toast.LENGTH_LONG,
+                Toast.LENGTH_LONG,
             ).show()
         }
     }

@@ -5,7 +5,9 @@ $isCli = PHP_SAPI === 'cli';
 $token = trim((string)pc_env('NOTIFICATION_QUEUE_TOKEN', ''));
 if (!$isCli) {
     $given = trim((string)($_GET['token'] ?? $_POST['token'] ?? ''));
-    if ($token === '' || !hash_equals($token, $given)) {
+    $validToken = ($token !== '' && hash_equals($token, $given))
+        || pc_verify_notification_queue_worker_token($given);
+    if (!$validToken) {
         respond(false, 'Not found', [], 404);
     }
 }

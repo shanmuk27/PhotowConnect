@@ -18,7 +18,7 @@ class WebSocketManager(private val okHttpClient: OkHttpClient) {
     private var isConnected = false
 
     // You would typically get this from BuildConfig or inject it
-    private val socketUrl = "wss://supriyadigitals.store/ws" 
+    private val socketUrl = "wss://takerconnect.dpdns.org/ws" 
 
     fun connect() {
         if (isConnected || isConnecting.getAndSet(true)) return

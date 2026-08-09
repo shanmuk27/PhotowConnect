@@ -89,6 +89,67 @@ function ensureTrustSchema(PDO $db): void
             CONSTRAINT fk_studio_reviews_booking FOREIGN KEY(booking_id) REFERENCES bookings(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     ");
+
+    pc_ensure_trust_columns($db);
+}
+
+function pc_ensure_trust_columns(PDO $db): void
+{
+    pc_ensure_table_columns($db, 'taker_verifications', [
+        'aadhaar_status' => "ALTER TABLE taker_verifications ADD COLUMN aadhaar_status ENUM('not_submitted','pending','approved','rejected') NOT NULL DEFAULT 'not_submitted' AFTER taker_id",
+        'aadhaar_front_url' => 'ALTER TABLE taker_verifications ADD COLUMN aadhaar_front_url VARCHAR(512) DEFAULT NULL AFTER aadhaar_status',
+        'portfolio_status' => "ALTER TABLE taker_verifications ADD COLUMN portfolio_status ENUM('not_submitted','pending','approved','rejected') NOT NULL DEFAULT 'not_submitted' AFTER aadhaar_front_url",
+        'portfolio_photo_count' => 'ALTER TABLE taker_verifications ADD COLUMN portfolio_photo_count INT UNSIGNED NOT NULL DEFAULT 0 AFTER portfolio_status',
+        'portfolio_device_summary' => 'ALTER TABLE taker_verifications ADD COLUMN portfolio_device_summary VARCHAR(255) DEFAULT NULL AFTER portfolio_photo_count',
+        'portfolio_checked_at' => 'ALTER TABLE taker_verifications ADD COLUMN portfolio_checked_at DATETIME DEFAULT NULL AFTER portfolio_device_summary',
+        'social_status' => "ALTER TABLE taker_verifications ADD COLUMN social_status ENUM('not_submitted','pending','approved','rejected') NOT NULL DEFAULT 'not_submitted' AFTER portfolio_checked_at",
+        'social_url' => 'ALTER TABLE taker_verifications ADD COLUMN social_url VARCHAR(500) DEFAULT NULL AFTER social_status',
+        'admin_notes' => 'ALTER TABLE taker_verifications ADD COLUMN admin_notes TEXT DEFAULT NULL AFTER social_url',
+        'created_at' => 'ALTER TABLE taker_verifications ADD COLUMN created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP AFTER admin_notes',
+        'updated_at' => 'ALTER TABLE taker_verifications ADD COLUMN updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at',
+    ]);
+
+    pc_ensure_table_columns($db, 'studio_verifications', [
+        'business_status' => "ALTER TABLE studio_verifications ADD COLUMN business_status ENUM('not_submitted','pending','approved','rejected') NOT NULL DEFAULT 'not_submitted' AFTER client_id",
+        'verification_path' => "ALTER TABLE studio_verifications ADD COLUMN verification_path ENUM('gst','shop_license','google_maps','manual') DEFAULT NULL AFTER business_status",
+        'gstin' => 'ALTER TABLE studio_verifications ADD COLUMN gstin VARCHAR(20) DEFAULT NULL AFTER verification_path',
+        'gst_certificate_url' => 'ALTER TABLE studio_verifications ADD COLUMN gst_certificate_url VARCHAR(512) DEFAULT NULL AFTER gstin',
+        'shop_license_url' => 'ALTER TABLE studio_verifications ADD COLUMN shop_license_url VARCHAR(512) DEFAULT NULL AFTER gst_certificate_url',
+        'google_maps_url' => 'ALTER TABLE studio_verifications ADD COLUMN google_maps_url VARCHAR(500) DEFAULT NULL AFTER shop_license_url',
+        'signboard_url' => 'ALTER TABLE studio_verifications ADD COLUMN signboard_url VARCHAR(512) DEFAULT NULL AFTER google_maps_url',
+        'owner_aadhaar_status' => "ALTER TABLE studio_verifications ADD COLUMN owner_aadhaar_status ENUM('not_submitted','pending','approved','rejected') NOT NULL DEFAULT 'not_submitted' AFTER signboard_url",
+        'owner_aadhaar_url' => 'ALTER TABLE studio_verifications ADD COLUMN owner_aadhaar_url VARCHAR(512) DEFAULT NULL AFTER owner_aadhaar_status',
+        'admin_notes' => 'ALTER TABLE studio_verifications ADD COLUMN admin_notes TEXT DEFAULT NULL AFTER owner_aadhaar_url',
+        'created_at' => 'ALTER TABLE studio_verifications ADD COLUMN created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP AFTER admin_notes',
+        'updated_at' => 'ALTER TABLE studio_verifications ADD COLUMN updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at',
+    ]);
+
+    pc_ensure_table_columns($db, 'taker_portfolio_evidence', [
+        'taker_id' => 'ALTER TABLE taker_portfolio_evidence ADD COLUMN taker_id INT UNSIGNED NOT NULL DEFAULT 0 AFTER image_id',
+        'has_camera_exif' => 'ALTER TABLE taker_portfolio_evidence ADD COLUMN has_camera_exif TINYINT(1) NOT NULL DEFAULT 0 AFTER taker_id',
+        'device_make' => 'ALTER TABLE taker_portfolio_evidence ADD COLUMN device_make VARCHAR(120) DEFAULT NULL AFTER has_camera_exif',
+        'device_model' => 'ALTER TABLE taker_portfolio_evidence ADD COLUMN device_model VARCHAR(160) DEFAULT NULL AFTER device_make',
+        'captured_at' => 'ALTER TABLE taker_portfolio_evidence ADD COLUMN captured_at DATETIME DEFAULT NULL AFTER device_model',
+        'created_at' => 'ALTER TABLE taker_portfolio_evidence ADD COLUMN created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP AFTER captured_at',
+        'updated_at' => 'ALTER TABLE taker_portfolio_evidence ADD COLUMN updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at',
+    ]);
+
+    pc_ensure_table_columns($db, 'taker_endorsements', [
+        'booking_id' => 'ALTER TABLE taker_endorsements ADD COLUMN booking_id INT UNSIGNED DEFAULT NULL AFTER client_id',
+    ]);
+}
+
+function pc_ensure_table_columns(PDO $db, string $tableName, array $columns): void
+{
+    if (!tableExists($db, $tableName, true)) {
+        return;
+    }
+
+    foreach ($columns as $column => $sql) {
+        if (!tableHasColumn($db, $tableName, (string)$column, true)) {
+            $db->exec($sql);
+        }
+    }
 }
 
 function ensureBookingClientVerificationSchema(PDO $db): void
@@ -170,6 +231,37 @@ function pc_verification_private_root(): string
     return getProjectRootPath() . DIRECTORY_SEPARATOR . 'PhotoConnectPrivate' . DIRECTORY_SEPARATOR . 'verification_docs';
 }
 
+function pc_verification_private_roots(): array
+{
+    return array_values(array_unique([
+        pc_verification_private_root(),
+    ]));
+}
+
+function pc_prepare_verification_storage_root(string $root): bool
+{
+    if (!is_dir($root) && !@mkdir($root, 0750, true)) {
+        return false;
+    }
+    if (!is_writable($root)) {
+        return false;
+    }
+
+    $denyFile = rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . '.htaccess';
+    if (!is_file($denyFile)) {
+        @file_put_contents($denyFile, "Require all denied\nDeny from all\n");
+        @chmod($denyFile, 0640);
+    }
+
+    $indexFile = rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'index.html';
+    if (!is_file($indexFile)) {
+        @file_put_contents($indexFile, '');
+        @chmod($indexFile, 0640);
+    }
+
+    return true;
+}
+
 function pc_verification_private_relative_path(string $targetRole, int $targetId, string $documentType, string $extension): string
 {
     $safeRole = preg_replace('/[^a-z_]/', '', strtolower($targetRole)) ?: 'unknown';
@@ -184,44 +276,149 @@ function pc_verification_private_absolute_path(string $relativePath): ?string
     if ($relativePath === '' || strpos($relativePath, '..') !== false) {
         return null;
     }
-    $root = pc_verification_private_root();
-    $fullPath = $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
-    $parent = realpath(dirname($fullPath));
-    $realRoot = realpath($root);
-    if ($realRoot === false || $parent === false || !pc_string_starts_with($parent, $realRoot)) {
-        return null;
+    foreach (pc_verification_private_roots() as $root) {
+        $fullPath = $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
+        $parent = realpath(dirname($fullPath));
+        $realRoot = realpath($root);
+        if ($realRoot === false || $parent === false || !pc_string_starts_with($parent, $realRoot)) {
+            continue;
+        }
+        if (is_file($fullPath)) {
+            return $fullPath;
+        }
     }
-    return $fullPath;
+    return null;
 }
 
 function pc_delete_verification_private_file(?string $relativePath): void
 {
-    $absolutePath = pc_verification_private_absolute_path((string)$relativePath);
-    $directory = $absolutePath !== null ? dirname($absolutePath) : null;
-    if ($absolutePath !== null && is_file($absolutePath)) {
-        @unlink($absolutePath);
+    $relativePath = ltrim(str_replace('\\', '/', trim((string)$relativePath)), '/');
+    if ($relativePath === '' || strpos($relativePath, '..') !== false) {
+        return;
     }
-    if ($directory !== null) {
-        pc_remove_empty_directories_up_to($directory, pc_verification_private_root());
+    foreach (pc_verification_private_roots() as $root) {
+        $absolutePath = $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
+        $directory = dirname($absolutePath);
+        $realRoot = realpath($root);
+        $realDirectory = realpath($directory);
+        if ($realRoot === false || $realDirectory === false || !pc_string_starts_with($realDirectory, $realRoot)) {
+            continue;
+        }
+        if (is_file($absolutePath)) {
+            @unlink($absolutePath);
+        }
+        pc_remove_empty_directories_up_to($directory, $root);
     }
+}
+
+function pc_send_verification_approval_message(PDO $db, string $targetRole, int $targetId, string $stage = ''): void
+{
+    $targetRole = $targetRole === 'studio' ? 'studio' : 'taker';
+    if ($targetRole === 'taker') {
+        $stmt = $db->prepare(
+            'SELECT t.full_name AS name, u.email
+             FROM takers t
+             JOIN users u ON u.id=t.user_id
+             WHERE t.id=?
+             LIMIT 1'
+        );
+        $recipientRole = 'taker';
+        $title = 'Verification approved';
+        $message = 'Your creator verification has been approved.';
+        $subject = 'Taker Connect creator verification approved';
+        $headline = 'Your creator verification is approved';
+        $body = 'Your Taker Connect creator verification has been approved. Your trust badge is now active in the app.';
+    } else {
+        $stmt = $db->prepare(
+            'SELECT c.name, u.email
+             FROM clients c
+             JOIN users u ON u.id=c.user_id
+             WHERE c.id=?
+             LIMIT 1'
+        );
+        $recipientRole = 'client';
+        $title = 'Studio verification approved';
+        $message = 'Your studio verification has been approved.';
+        $subject = 'Taker Connect studio verification approved';
+        $headline = 'Your studio verification is approved';
+        $body = 'Your Taker Connect studio verification has been approved. You can now contact creators and send booking requests with verified status.';
+    }
+
+    createNotification(
+        $db,
+        $recipientRole,
+        $targetId,
+        'verification_approved',
+        $title,
+        $message,
+        ['stage' => $stage !== '' ? $stage : 'approved']
+    );
+
+    $stmt->execute([$targetId]);
+    $row = $stmt->fetch();
+    $email = trim((string)($row['email'] ?? ''));
+    if ($email === '') {
+        return;
+    }
+
+    $name = trim((string)($row['name'] ?? 'Taker Connect user')) ?: 'Taker Connect user';
+    $safeName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+    $safeBody = htmlspecialchars($body, ENT_QUOTES, 'UTF-8');
+    $htmlBody = "<p style=\"margin:0 0 14px;\">Hello {$safeName},</p>"
+        . "<p style=\"margin:0 0 14px;\">{$safeBody}</p>"
+        . "<p style=\"margin:0;\">Thank you for keeping your Taker Connect profile trusted and up to date.</p>";
+    $html = function_exists('pc_email_template')
+        ? pc_email_template($headline, $htmlBody, ['preheader' => $headline])
+        : $htmlBody;
+    $text = "Hello {$name},\n\n{$body}\n\nThank you for keeping your Taker Connect profile trusted and up to date.";
+    pc_send_email($email, $subject, $html, $text);
+}
+
+function pc_maybe_send_taker_verification_approval(PDO $db, int $takerId, ?string $previousStage = null): array
+{
+    $trust = pc_taker_trust_summary($db, $takerId);
+    $stage = strtolower((string)($trust['stage'] ?? 'unverified'));
+    $previous = strtolower((string)($previousStage ?? 'unverified'));
+    if (in_array($stage, ['verified', 'trusted', 'pro_verified'], true) && !in_array($previous, ['verified', 'trusted', 'pro_verified'], true)) {
+        pc_send_verification_approval_message($db, 'taker', $takerId, $stage);
+    }
+    return $trust;
+}
+
+function pc_maybe_send_studio_verification_approval(PDO $db, int $clientId, ?string $previousStage = null): array
+{
+    $trust = pc_studio_trust_summary($db, $clientId);
+    $stage = strtolower((string)($trust['stage'] ?? 'unverified'));
+    $previous = strtolower((string)($previousStage ?? 'unverified'));
+    if (in_array($stage, ['business_verified', 'trusted'], true) && !in_array($previous, ['business_verified', 'trusted'], true)) {
+        pc_send_verification_approval_message($db, 'studio', $clientId, $stage);
+    }
+    return $trust;
 }
 
 function pc_validate_verification_upload(array $file): array
 {
     $error = (int)($file['error'] ?? UPLOAD_ERR_NO_FILE);
     if ($error !== UPLOAD_ERR_OK) {
-        respond(false, 'Verification document upload failed', [], 422);
+        pc_respond_upload_error('verificationDocument', $error, 'verification document');
     }
     $size = (int)($file['size'] ?? 0);
     if ($size <= 0 || $size > 5 * 1024 * 1024) {
+        pc_log_upload_failure('verificationDocument', 'Verification document size rejected', [
+            'size' => $size,
+            'max_bytes' => 5 * 1024 * 1024,
+        ]);
         respond(false, 'Verification document must be under 5 MB', [], 422);
     }
     $tmp = (string)($file['tmp_name'] ?? '');
     if ($tmp === '' || !is_uploaded_file($tmp)) {
+        pc_log_upload_failure('verificationDocument', 'Uploaded verification temp file is missing or invalid', [
+            'tmp_name_present' => $tmp !== '' ? 1 : 0,
+            'is_uploaded_file' => $tmp !== '' && is_uploaded_file($tmp) ? 1 : 0,
+        ]);
         respond(false, 'Invalid verification document upload', [], 422);
     }
-    $finfo = new finfo(FILEINFO_MIME_TYPE);
-    $mime = (string)$finfo->file($tmp);
+    $mime = pc_detect_verification_upload_mime_type($tmp, (string)($file['name'] ?? ''));
     $map = [
         'image/jpeg' => 'jpg',
         'image/png' => 'png',
@@ -229,25 +426,112 @@ function pc_validate_verification_upload(array $file): array
         'application/pdf' => 'pdf',
     ];
     if (!isset($map[$mime])) {
+        pc_log_upload_failure('verificationDocument', 'Unsupported verification MIME type', [
+            'mime_type' => $mime,
+            'original_name' => (string)($file['name'] ?? ''),
+        ]);
         respond(false, 'Upload JPG, PNG, WebP, or PDF only', [], 422);
     }
     return ['tmp_name' => $tmp, 'mime_type' => $mime, 'extension' => $map[$mime], 'size' => $size];
+}
+
+function pc_detect_verification_upload_mime_type(string $path, string $originalName = ''): string
+{
+    if (class_exists('finfo') && defined('FILEINFO_MIME_TYPE')) {
+        try {
+            $finfo = new finfo(FILEINFO_MIME_TYPE);
+            $mime = (string)$finfo->file($path);
+            if ($mime !== '') {
+                return $mime;
+            }
+        } catch (Throwable $e) {
+            pc_log_runtime_error('Verification MIME detection with finfo failed: ' . $e->getMessage());
+        }
+    }
+
+    if (function_exists('mime_content_type')) {
+        $mime = (string)@mime_content_type($path);
+        if ($mime !== '') {
+            return $mime;
+        }
+    }
+
+    $imageInfo = @getimagesize($path);
+    if (is_array($imageInfo) && !empty($imageInfo['mime'])) {
+        return (string)$imageInfo['mime'];
+    }
+
+    $handle = @fopen($path, 'rb');
+    $header = is_resource($handle) ? (string)@fread($handle, 16) : '';
+    if (is_resource($handle)) {
+        @fclose($handle);
+    }
+    if (strncmp($header, "\xFF\xD8\xFF", 3) === 0) {
+        return 'image/jpeg';
+    }
+    if (strncmp($header, "\x89PNG\r\n\x1A\n", 8) === 0) {
+        return 'image/png';
+    }
+    if (strncmp($header, 'RIFF', 4) === 0 && substr($header, 8, 4) === 'WEBP') {
+        return 'image/webp';
+    }
+    if (strncmp($header, '%PDF-', 5) === 0) {
+        return 'application/pdf';
+    }
+
+    return 'application/octet-stream';
+}
+
+function pc_detect_stored_verification_mime_type(string $path): string
+{
+    $mime = pc_detect_verification_upload_mime_type($path, basename($path));
+    return $mime !== 'application/octet-stream' ? $mime : 'application/octet-stream';
 }
 
 function pc_store_verification_upload(array $file, string $targetRole, int $targetId, string $documentType): string
 {
     $valid = pc_validate_verification_upload($file);
     $relativePath = pc_verification_private_relative_path($targetRole, $targetId, $documentType, $valid['extension']);
-    $absolutePath = pc_verification_private_root() . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
-    $directory = dirname($absolutePath);
-    if (!is_dir($directory) && !mkdir($directory, 0750, true)) {
-        respond(false, 'Could not create secure verification storage', [], 500);
+    $attempts = [];
+
+    foreach (pc_verification_private_roots() as $root) {
+        $rootReady = pc_prepare_verification_storage_root($root);
+        $absolutePath = $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
+        $directory = dirname($absolutePath);
+        $directoryReady = $rootReady && (is_dir($directory) || @mkdir($directory, 0750, true));
+        $attempts[] = [
+            'root' => $root,
+            'root_ready' => $rootReady ? 1 : 0,
+            'directory' => $directory,
+            'directory_ready' => $directoryReady ? 1 : 0,
+            'directory_writable' => is_dir($directory) && is_writable($directory) ? 1 : 0,
+        ];
+
+        if (!$directoryReady || !is_writable($directory)) {
+            continue;
+        }
+
+        if (@move_uploaded_file($valid['tmp_name'], $absolutePath)) {
+            @chmod($absolutePath, 0640);
+            return $relativePath;
+        }
+
+        $attempts[count($attempts) - 1]['move_uploaded_file'] = 0;
     }
-    if (!move_uploaded_file($valid['tmp_name'], $absolutePath)) {
-        respond(false, 'Could not save verification document securely', [], 500);
+
+    pc_log_upload_failure('verificationDocument', 'Could not store verification document in configured root', [
+        'attempts_json' => json_encode($attempts, JSON_UNESCAPED_SLASHES),
+        'tmp_exists' => is_file($valid['tmp_name']) ? 1 : 0,
+        'tmp_readable' => is_readable($valid['tmp_name']) ? 1 : 0,
+    ]);
+    $last = end($attempts) ?: [];
+    if (empty($attempts) || empty($last['directory_ready'])) {
+        pc_log_upload_failure('verificationDocument', 'Could not create secure verification storage directory', [
+            'attempts_json' => json_encode($attempts, JSON_UNESCAPED_SLASHES),
+        ]);
+        respond(false, 'Could not create secure verification storage at ' . pc_verification_private_root() . '. Grant PHP write permission to PhotoConnectPrivate.', [], 422);
     }
-    @chmod($absolutePath, 0640);
-    return $relativePath;
+    respond(false, 'Could not save verification document securely at ' . pc_verification_private_root() . '. Grant PHP write permission to PhotoConnectPrivate.', [], 422);
 }
 
 function pc_taker_trust_summary(PDO $db, int $takerId, ?string $viewerRole = null, ?int $viewerId = null): array

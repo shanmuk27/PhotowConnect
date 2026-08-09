@@ -15,32 +15,47 @@ try {
     $db = getDB();
     ensureTrustSchema($db);
 
-    $auth = requireAuthenticatedUser();
-    rateLimit('profile_read_user:' . (int)$auth['user_id'], 'profile-read', 240, 60);
+    $auth = requireAuthenticatedUser(false);
+    if ($auth) {
+        rateLimit('profile_read_user:' . (int)$auth['user_id'], 'profile-read', 240, 60);
+    }
+    rateLimit('profile_read_ip:' . clientIpIdentifier(), 'profile-read-ip', 360, 60);
     $viewerRole = null;
     $viewerId = null;
     $isOwner = false;
     $canExposeTakerContact = false;
+    $canExposeTakerLocation = false;
 
-    $ownerTakerId = resolveProfileIdForRole($db, $auth, 'taker');
-    $isOwner = $ownerTakerId !== null && (int)$ownerTakerId === $takerId;
+    if ($auth) {
+        $ownerTakerId = resolveProfileIdForRole($db, $auth, 'taker');
+        $isOwner = $ownerTakerId !== null && (int)$ownerTakerId === $takerId;
 
-    $favoriteClientId = resolveProfileIdForRole($db, $auth, 'client');
-    if ($favoriteClientId !== null) {
-        $viewerRole = 'client';
-        $viewerId = (int)$favoriteClientId;
-    } elseif (in_array($auth['role'], ['client', 'taker'], true)) {
-        $resolvedViewerId = resolveProfileIdForRole($db, $auth, $auth['role']);
-        if ($resolvedViewerId !== null) {
-            $viewerRole = $auth['role'];
-            $viewerId = (int)$resolvedViewerId;
+        $favoriteClientId = resolveProfileIdForRole($db, $auth, 'client');
+        if ($favoriteClientId !== null) {
+            $viewerRole = 'client';
+            $viewerId = (int)$favoriteClientId;
+        } elseif (in_array($auth['role'], ['client', 'taker'], true)) {
+            $resolvedViewerId = resolveProfileIdForRole($db, $auth, $auth['role']);
+            if ($resolvedViewerId !== null) {
+                $viewerRole = $auth['role'];
+                $viewerId = (int)$resolvedViewerId;
+            }
         }
-    }
 
-    $contactClientId = resolveProfileIdForRole($db, $auth, 'client');
-    if ($contactClientId !== null) {
-        $studioTrust = pc_studio_trust_summary($db, (int)$contactClientId);
-        $canExposeTakerContact = !empty($studioTrust['can_book']);
+        $contactClientId = resolveProfileIdForRole($db, $auth, 'client');
+        if ($contactClientId !== null) {
+            $studioTrust = pc_studio_trust_summary($db, (int)$contactClientId);
+            $canExposeTakerContact = !empty($studioTrust['can_book']);
+        }
+        if (!$canExposeTakerContact) {
+            $contactTakerId = resolveProfileIdForRole($db, $auth, 'taker');
+            if ($contactTakerId !== null && (int)$contactTakerId !== $takerId) {
+                $viewerTakerTrust = pc_taker_trust_summary($db, (int)$contactTakerId);
+                $viewerTakerStage = strtolower((string)($viewerTakerTrust['stage'] ?? 'unverified'));
+                $canExposeTakerContact = in_array($viewerTakerStage, ['verified', 'trusted', 'pro_verified'], true);
+            }
+        }
+        $canExposeTakerLocation = $isOwner || $canExposeTakerContact;
     }
 
     $hasIsActive = tableHasColumn($db, 'takers', 'is_active');
@@ -57,7 +72,7 @@ try {
     $contactPhoneSelect = ($isOwner || $canExposeTakerContact)
         ? "COALESCE(NULLIF(t.phone, ''), u.phone)"
         : 'NULL';
-    $contactEmailSelect = $isOwner
+    $contactEmailSelect = ($isOwner || $canExposeTakerContact)
         ? "COALESCE(NULLIF(t.email, ''), u.email)"
         : "''";
 
@@ -97,10 +112,10 @@ try {
                 t.$safeTakerNameColumn AS full_name,
                 $contactPhoneSelect AS phone,
                 $contactEmailSelect AS email,
-                t.pincode,
+                " . ($canExposeTakerLocation ? 't.pincode' : "''") . " AS pincode,
                 " . ($isOwner ? 't.area' : "''") . " AS area,
-                t.city,
-                t.state,
+                " . ($canExposeTakerLocation ? 't.city' : "''") . " AS city,
+                " . ($canExposeTakerLocation ? 't.state' : "''") . " AS state,
                 t.service_type,
                 t.years_experience,
                 t.languages,

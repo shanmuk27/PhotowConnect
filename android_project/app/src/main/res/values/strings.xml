@@ -1,7 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PhotoConnect</string>
+    <string name="app_name">TakerConnect</string>
     <string name="tagline">Find the best photographers near you</string>
+    <string name="report">Report</string>
+    <string name="report_taker">Report creator</string>
+    <string name="report_client">Report client</string>
+    <string name="report_account_title">Report %1$s</string>
+    <string name="report_reason_hint">Reason</string>
+    <string name="report_details_hint">Details (optional)</string>
+    <string name="report_reason_required">Please enter a reason</string>
+    <string name="report_submitted">Report submitted. Admin will review it.</string>
+    <string name="report_failed">Could not submit report: %1$s</string>
+    <string name="report_account_unavailable">Cannot report this account from this item</string>
 
     <string name="login">Sign In</string>
     <string name="login_auto_role_hint">Sign in with your phone or email and password. We\'ll open the right home for you (client or creator) based on your account.</string>
@@ -25,6 +35,7 @@
     <string name="reset_identity_hint">Phone or email</string>
     <string name="send_reset_code">Send reset code</string>
     <string name="reset_code_sent">Code sent. Enter it below with your new password.</string>
+    <string name="reset_code_sent_email">Code sent. Enter it below with your new password. Please check your spam folder also.</string>
     <string name="reset_otp_hint">6-digit code</string>
     <string name="new_password">New password</string>
     <string name="confirm_new_password">Confirm new password</string>
@@ -64,6 +75,7 @@
     <string name="home_current_location_hint">Show creators around you</string>
     <string name="home_location_permission_needed">Allow approximate location to show nearby creators, or type a city/place/pincode instead.</string>
     <string name="home_location_permission_denied">No problem. Type a city, area, or pincode to search without device location.</string>
+    <string name="location_hidden_until_verified">Verify to view location</string>
     <string name="home_service_suggestion_subtitle">Filter creators by this service</string>
     <string name="home_did_you_mean">Did you mean %1$s?</string>
     <string name="home_showing_nearby">No exact match. Showing nearby creators.</string>
@@ -361,7 +373,7 @@
     <string name="error_network">No internet connection. Showing cached results.</string>
     <string name="error_loading">Failed to load. Pull down to retry.</string>
     <string name="error_unknown">Unknown error</string>
-    <string name="error_phone">Enter a valid 10-digit phone number</string>
+    <string name="error_phone">Enter a valid 10-digit mobile number</string>
     <string name="error_email">Enter a valid email address</string>
     <string name="error_password_short">Password must be at least 6 characters</string>
     <string name="error_passwords_no_match">Passwords do not match</string>
@@ -400,6 +412,8 @@
     <string name="account_settings">Account Settings</string>
     <string name="account_settings_action">Account settings</string>
     <string name="creator_dashboard_title">Creator Dashboard</string>
+    <string name="creator_dashboard_subtitle">Manage your calendar and keep clients informed of your availability.</string>
+    <string name="creator_dashboard_legend_hint">Tap a date to view bookings</string>
     <string name="create_post_title">Create Post</string>
     <string name="add_more_images">Add More</string>
     <string name="write_caption_hint">Write a caption</string>
@@ -413,7 +427,7 @@
     <string name="cancel_upload">Cancel upload?</string>
     <string name="cancel_upload_message">This pending post will be removed from this phone and the background upload will stop.</string>
     <string name="upload_cancelled">Upload cancelled</string>
-    <string name="share_post_sign_in_required">Sign in to PhotoConnect to create a post from shared photos</string>
+    <string name="share_post_sign_in_required">Sign in to TakerConnect to create a post from shared photos</string>
     <string name="share_post_taker_only">Only creator accounts can post photos</string>
     <string name="selected_count">%1$d selected</string>
     <string name="only_8_images_allowed">Only 8 images are allowed in one post</string>
@@ -440,6 +454,7 @@
     <string name="calendar_read_only_offline">You are offline. Calendar is read-only until internet is back.</string>
     <string name="edit">Edit</string>
     <string name="cancel">Cancel</string>
+    <string name="continue_action">Continue</string>
     <string name="close">Close</string>
     <string name="view_event">View event</string>
     <string name="confirm">Confirm</string>
@@ -450,6 +465,7 @@
     <string name="delete_account">Delete Account</string>
     <string name="delete_account_title">Delete account?</string>
     <string name="delete_account_message">This will disable your taker account and sign you out.</string>
+    <string name="delete_client_account_message">This will delete your client account and sign you out.</string>
     <string name="name_required">Name is required</string>
     <string name="select_at_least_one_service">Select at least one service</string>
     <string name="profile_photo_updated">Profile photo updated!</string>
@@ -477,7 +493,7 @@
     <string name="settings_preferences_title">Preferences</string>
     <string name="settings_preferences_body">Choose how the app looks and keep the debug tools easy to find.</string>
     <string name="settings_language">App language</string>
-    <string name="settings_language_hint">Choose the language used across PhotoConnect.</string>
+    <string name="settings_language_hint">Choose the language used across TakerConnect.</string>
     <string name="settings_language_apply">Apply</string>
     <string name="settings_language_updated">Language updated</string>
     <string name="language_system_default">System default</string>
@@ -532,7 +548,7 @@
     <string name="login_identity_hint">Phone or email</string>
     <string name="login_identity_required">Enter phone/email and password</string>
     <string name="login_password_required">Enter your password</string>
-    <string name="new_to_photoconnect">New to PhotoConnect?</string>
+    <string name="new_to_photoconnect">New to TakerConnect?</string>
     <string name="taker_detail_portfolio_heading">Posts</string>
     <string name="taker_detail_stat_experience">Experience</string>
     <string name="taker_detail_stat_languages">Languages</string>
@@ -544,10 +560,10 @@
     <string name="crop_image_menu_crop">Save</string>
     <string name="account_avatar_hint">Adjust your photo, then tap Save on the crop screen.</string>
     <string name="account_danger_title">Danger zone</string>
-    <string name="account_danger_body">Delete your taker account if you no longer want to appear on PhotoConnect.</string>
+    <string name="account_danger_body">Delete your taker account if you no longer want to appear on TakerConnect.</string>
 
-    <string name="register_flow_title">Join PhotoConnect</string>
-    <string name="register_flow_subtitle">A simple setup for your PhotoConnect account</string>
+    <string name="register_flow_title">Join TakerConnect</string>
+    <string name="register_flow_subtitle">A simple setup for your TakerConnect account</string>
     <string name="register_role_client">I want to hire</string>
     <string name="register_role_creator">I am a creator</string>
     <string name="register_role_footer">Choose how you plan to use the platform.</string>
@@ -636,9 +652,9 @@
     <string name="remove_profile_photo_message">Your current profile photo will be removed from your creator profile.</string>
     <string name="profile_photo_removed">Profile photo removed</string>
     <string name="help_support">Help &amp; Support</string>
-    <string name="help_support_body">For help, contact the PhotoConnect team or share the latest error log from Settings so we can diagnose quickly.</string>
+    <string name="help_support_body">For help, contact the TakerConnect team or share the latest error log from Settings so we can diagnose quickly.</string>
     <string name="privacy">Privacy</string>
-    <string name="privacy_body">Your profile, posts, bookings, and reviews are shown only where the app needs them. Anonymous review cards hide reviewer identity on this page.</string>
+    <string name="privacy_body">TakerConnect privacy basics:\n\nProfile visibility - Creator profile details, photos, services, ratings, verification badges, city, and public portfolio are shown to clients so they can choose and book. Client account details are not shown as a public profile.\n\nContact details - Phone and email are used for sign in, OTP verification, booking updates, support, and account recovery. They are not shown on public creator cards.\n\nBookings and events - Booking requests, event details, dates, status, and messages are shared only with the client, creator, and TakerConnect support or admin when needed to run the booking.\n\nPosts, saved items, and likes - Creator posts are public. Your saved posts, liked posts, and favorite creators stay in your account and are used to personalize your experience.\n\nReviews - Reviews from completed bookings may appear on creator profiles. Anonymous review cards hide the reviewer name wherever the app shows them as anonymous.\n\nSearch, location, and filters - Nearby search uses the place or pincode you enter and the selected radius to rank creators. It does not make your exact live location public.\n\nNotifications - Push notifications are used for OTP verification, booking updates, reviews, saved searches, and important account activity. Device tokens are used only to deliver those notifications.\n\nCache and offline data - The app may keep temporary images, profiles, bookings, events, and logs on this phone so screens open faster and offline notes work. Signing out clears local app data on this device.\n\nVerification and documents - Studio proof and identity documents are sent for admin review only. They are used to verify trust badges and are not shown publicly.\n\nSupport and logs - If you contact support or open sync and app logs, diagnostic details may be used to fix account, upload, booking, or notification problems.\n\nAccount deletion - Deleting a creator account removes creator profile data, posts, portfolio images, cached image variants, empty folders, and related creator records handled by the server. Some booking, payment, dispute, or legal records may be retained when required.</string>
     <string name="account_feature_coming_soon">This section is coming soon.</string>
     <string name="account_sign_in_manage">Sign in to manage your account</string>
     <string name="account_sign_in_body">Your account tab is where you manage posts, profile settings, bookings, and engagement.</string>
@@ -663,6 +679,8 @@
     <string name="sign_in_to_book">Please sign in to book</string>
     <string name="account_cannot_place_bookings">This account cannot place bookings yet</string>
     <string name="cannot_book_own_profile">You cannot book your own taker profile</string>
+    <string name="cannot_contact_own_profile">You cannot contact your own creator profile</string>
+    <string name="checking_taker_verification">Checking creator verification...</string>
     <string name="sign_in_to_review">Sign in to review</string>
     <string name="cannot_review_own_profile">You cannot review your own taker profile</string>
     <string name="could_not_open_link">Could not open link</string>
@@ -711,8 +729,9 @@
     <string name="phone_otp_hint">Enter 6-digit phone OTP</string>
     <string name="email_otp_hint">Enter 6-digit email OTP</string>
     <string name="phone_otp_sent">Verification code sent to your phone</string>
+    <string name="otp_send_failed_retry">Could not send OTP to this number. Please check the number and try again.</string>
     <string name="email_required">Email is required</string>
-    <string name="email_otp_sent">Verification code sent to your email</string>
+    <string name="email_otp_sent">Verification code sent to your email. Please check your spam folder also.</string>
     <string name="invalid_otp">Invalid or expired OTP</string>
     <string name="phone_verified_success">Phone verified successfully</string>
     <string name="email_verified_success">Email verified successfully</string>
@@ -724,6 +743,7 @@
     <string name="dont_remind_me">Don\'t remind me</string>
     <string name="verification_prompt_title">Need to verify</string>
     <string name="verification_prompt_taker_body">Complete verification so studios can trust your profile faster.</string>
+    <string name="direct_contact_verification_body">You need to complete creator verification before contacting another creator directly. Continue to verification?</string>
     <string name="verification_prompt_client_body">Verify your studio to show a trusted label and unlock direct contact details.</string>
     <string name="client_account_panel_title">Studio account</string>
     <string name="client_account_default_name">Studio account</string>
@@ -736,11 +756,12 @@
     <string name="unverified_client_booking_title">Studio not verified</string>
     <string name="unverified_client_booking_body">You can still send this booking request. The creator will see that your studio is not verified yet.</string>
     <string name="endorsement_otp_title">Confirm recommendation</string>
-    <string name="endorsement_otp_body">We sent a 6-digit code to your email. Enter it to confirm this recommendation.</string>
+    <string name="endorsement_otp_body">We sent a 6-digit code to your email. Please check your spam folder also. Enter it to confirm this recommendation.</string>
     <string name="send_endorsement_code">Send recommendation code</string>
     <string name="enter_otp_code">Enter 6-digit code</string>
-    <string name="endorsement_code_sent">Recommendation code sent to your email</string>
+    <string name="endorsement_code_sent">Recommendation code sent to your email. Please check your spam folder also.</string>
     <string name="verification_already_complete">Verification is already complete</string>
+    <string name="verification_already_complete_body">You are already verified. You do not need to submit verification again.</string>
     <string name="reenter">Re-enter</string>
     <string name="otp_timer">Code expires in %1$02d:%2$02d</string>
     <string name="otp_expired">Code expired. Tap Verify to send again.</string>
@@ -775,7 +796,7 @@
     <string name="edit_profile_sending_code_phone">Sending code to phone %1$s</string>
     <string name="edit_profile_otp_sending">Sending OTP...</string>
     <string name="edit_profile_otp_sent">OTP sent. Enter the 6-digit code.</string>
-    <string name="edit_profile_otp_sent_email">OTP sent to %1$s. Enter the 6-digit code.</string>
+    <string name="edit_profile_otp_sent_email">OTP sent to %1$s. Please check your spam folder also. Enter the 6-digit code.</string>
     <string name="edit_profile_otp_sent_phone">OTP sent to phone %1$s. Enter the 6-digit code.</string>
     <string name="edit_profile_otp_verifying">Verifying OTP...</string>
     <string name="edit_profile_otp_verified">Verified. Tap Save Changes.</string>

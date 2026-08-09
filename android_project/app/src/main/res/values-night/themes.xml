@@ -1,28 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- DARK THEME overrides with custom styles -->
+    <!-- ══════════════════════════════════════════════
+         DARK THEME — Navy + Orange brand, rich dark backgrounds
+    ══════════════════════════════════════════════ -->
     <style name="Theme.PhotoConnect" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Colors (already present, keep them) -->
+        <!-- Primary: softened blue for dark -->
         <item name="colorPrimary">@color/md_theme_dark_primary</item>
         <item name="colorOnPrimary">@color/md_theme_dark_onPrimary</item>
         <item name="colorPrimaryContainer">@color/md_theme_dark_primaryContainer</item>
         <item name="colorOnPrimaryContainer">@color/md_theme_dark_onPrimaryContainer</item>
 
+        <!-- Secondary: soft orange -->
         <item name="colorSecondary">@color/md_theme_dark_secondary</item>
         <item name="colorOnSecondary">@color/md_theme_dark_onSecondary</item>
         <item name="colorSecondaryContainer">@color/md_theme_dark_secondaryContainer</item>
         <item name="colorOnSecondaryContainer">@color/md_theme_dark_onSecondaryContainer</item>
 
+        <!-- Tertiary: amber -->
         <item name="colorTertiary">@color/md_theme_dark_tertiary</item>
         <item name="colorOnTertiary">@color/md_theme_dark_onTertiary</item>
         <item name="colorTertiaryContainer">@color/md_theme_dark_tertiaryContainer</item>
         <item name="colorOnTertiaryContainer">@color/md_theme_dark_onTertiaryContainer</item>
 
+        <!-- Error -->
         <item name="colorError">@color/md_theme_dark_error</item>
         <item name="colorOnError">@color/md_theme_dark_onError</item>
         <item name="colorErrorContainer">@color/md_theme_dark_errorContainer</item>
         <item name="colorOnErrorContainer">@color/md_theme_dark_onErrorContainer</item>
 
+        <!-- Background & Surface: rich deep navy -->
         <item name="android:colorBackground">@color/md_theme_dark_background</item>
         <item name="colorOnBackground">@color/md_theme_dark_onBackground</item>
         <item name="colorSurface">@color/md_theme_dark_surface</item>
@@ -30,20 +36,36 @@
         <item name="colorSurfaceVariant">@color/md_theme_dark_surfaceVariant</item>
         <item name="colorOnSurfaceVariant">@color/md_theme_dark_onSurfaceVariant</item>
 
+        <!-- Outline -->
         <item name="colorOutline">@color/md_theme_dark_outline</item>
         <item name="colorOutlineVariant">@color/md_theme_dark_outlineVariant</item>
 
+        <!-- System bars -->
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@color/md_theme_dark_surface</item>
         <item name="android:windowLightStatusBar">false</item>
 
-        <!-- ═══ ADD THESE STYLE OVERRIDES ═══ -->
+        <!-- Widget overrides -->
         <item name="textAppearanceTitleLarge">@style/TextAppearance.PhotoConnect.TitleLarge</item>
         <item name="textAppearanceBodyMedium">@style/TextAppearance.PhotoConnect.BodyMedium</item>
-        <item name="materialCardViewStyle">@style/Widget.PhotoConnect.CardView</item>
-        <item name="bottomNavigationStyle">@style/Widget.PhotoConnect.BottomNavigation</item>
+        <item name="materialCardViewStyle">@style/Widget.PhotoConnect.CardView.Dark</item>
+        <item name="bottomNavigationStyle">@style/Widget.PhotoConnect.BottomNavigation.Dark</item>
+        <item name="chipStyle">@style/Widget.PhotoConnect.Chip.Dark</item>
     </style>
 
+    <!-- ══════════════════════════════════════════════
+         Splash (dark version — navy background)
+    ══════════════════════════════════════════════ -->
+    <style name="Theme.PhotoConnect.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/brandNavy</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenAnimationDuration">700</item>
+        <item name="postSplashScreenTheme">@style/Theme.PhotoConnect</item>
+    </style>
+
+    <!-- ══════════════════════════════════════════════
+         Cropper dark
+    ══════════════════════════════════════════════ -->
     <style name="Theme.PhotoConnect.Cropper" parent="Theme.Material3.DayNight">
         <item name="colorPrimary">@color/md_theme_dark_primary</item>
         <item name="colorOnPrimary">@color/md_theme_dark_onPrimary</item>
@@ -55,33 +77,122 @@
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
+    <!-- ══════════════════════════════════════════════
+         Dark Cards
+         Both names are declared so direct style references
+         (style="@style/Widget.PhotoConnect.CardView") also
+         get the dark surface in night mode.
+    ══════════════════════════════════════════════ -->
+    <style name="Widget.PhotoConnect.CardView" parent="Widget.Material3.CardView.Elevated">
+        <item name="cardElevation">0dp</item>
+        <item name="cardCornerRadius">20dp</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="strokeColor">@color/md_theme_dark_outlineVariant</item>
+        <item name="cardBackgroundColor">@color/md_theme_dark_surface</item>
+    </style>
+
+    <style name="Widget.PhotoConnect.CardView.Dark" parent="Widget.PhotoConnect.CardView" />
+
+    <!-- ══════════════════════════════════════════════
+         Dark Buttons
+    ══════════════════════════════════════════════ -->
     <style name="Widget.PhotoConnect.Button.Primary" parent="Widget.Material3.Button">
         <item name="cornerRadius">16dp</item>
-        <item name="android:paddingTop">14dp</item>
-        <item name="android:paddingBottom">14dp</item>
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:paddingBottom">16dp</item>
         <item name="android:textStyle">bold</item>
-        <item name="backgroundTint">?attr/colorPrimary</item>
-        <item name="android:textColor">?attr/colorOnPrimary</item>
-        <item name="iconTint">?attr/colorOnPrimary</item>
+        <item name="backgroundTint">@color/md_theme_dark_secondary</item>
+        <item name="android:textColor">@color/md_theme_dark_onSecondary</item>
+        <item name="iconTint">@color/md_theme_dark_onSecondary</item>
+        <item name="rippleColor">@color/glassNavy</item>
+    </style>
+
+    <style name="Widget.PhotoConnect.Button.Orange" parent="Widget.Material3.Button">
+        <item name="cornerRadius">16dp</item>
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:paddingBottom">16dp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="backgroundTint">@color/md_theme_dark_secondary</item>
+        <item name="android:textColor">@color/md_theme_dark_onSecondary</item>
+        <item name="iconTint">@color/md_theme_dark_onSecondary</item>
     </style>
 
     <style name="Widget.PhotoConnect.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
         <item name="cornerRadius">16dp</item>
-        <item name="android:textColor">?attr/colorPrimary</item>
-        <item name="strokeColor">?attr/colorOutline</item>
-        <item name="iconTint">?attr/colorPrimary</item>
+        <!-- Use onSurface so the label is always legible on dark backgrounds -->
+        <item name="android:textColor">@color/md_theme_dark_onSurface</item>
+        <item name="strokeColor">@color/md_theme_dark_outlineVariant</item>
+        <item name="strokeWidth">1.5dp</item>
+        <item name="iconTint">@color/md_theme_dark_onSurface</item>
+    </style>
+
+    <!-- ══════════════════════════════════════════════
+         Dark Toggle Buttons
+         Without this override dark mode inherits the light
+         style which uses brandNavy background (nearly
+         indistinguishable from the dark surface).
+    ══════════════════════════════════════════════ -->
+    <style name="Widget.PhotoConnect.ToggleButton" parent="Widget.Material3.Button.TextButton">
+        <item name="cornerRadius">12dp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">13sp</item>
+        <!-- selector_toggle_text and selector_toggle_bg resolve to
+             the color-night/ variants automatically at runtime -->
+        <item name="android:textColor">@color/selector_toggle_text</item>
+        <item name="backgroundTint">@color/selector_toggle_bg</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="rippleColor">@color/glassOrange</item>
     </style>
 
     <style name="Widget.PhotoConnect.Button.Text" parent="Widget.Material3.Button.TextButton">
         <item name="android:textStyle">bold</item>
-        <item name="android:textColor">?attr/colorPrimary</item>
-        <item name="iconTint">?attr/colorPrimary</item>
+        <item name="android:textColor">@color/md_theme_dark_secondary</item>
+        <item name="iconTint">@color/md_theme_dark_secondary</item>
     </style>
 
-    <style name="Theme.PhotoConnect.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/md_theme_dark_primaryContainer</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
-        <item name="windowSplashScreenAnimationDuration">600</item>
-        <item name="postSplashScreenTheme">@style/Theme.PhotoConnect</item>
+    <!-- ══════════════════════════════════════════════
+         Dark Bottom Navigation
+    ══════════════════════════════════════════════ -->
+    <style name="Widget.PhotoConnect.BottomNavigation.Dark" parent="Widget.Material3.BottomNavigationView">
+        <item name="android:background">@color/md_theme_dark_surface</item>
+        <item name="elevation">12dp</item>
+        <item name="labelVisibilityMode">labeled</item>
+        <item name="itemIconTint">@color/selector_nav_colors</item>
+        <item name="itemTextColor">@color/selector_nav_colors</item>
+        <item name="itemActiveIndicatorStyle">@style/Widget.PhotoConnect.NavIndicator.Dark</item>
     </style>
+
+    <style name="Widget.PhotoConnect.NavIndicator.Dark" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@color/md_theme_dark_secondaryContainer</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.PhotoConnect.NavIndicator</item>
+    </style>
+
+    <!-- ══════════════════════════════════════════════
+         Dark Chips
+    ══════════════════════════════════════════════ -->
+    <style name="Widget.PhotoConnect.Chip.Dark" parent="Widget.Material3.Chip.Filter">
+        <item name="chipBackgroundColor">@color/selector_chip_bg</item>
+        <item name="chipStrokeColor">@color/md_theme_dark_outlineVariant</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="chipCornerRadius">20dp</item>
+        <item name="android:textColor">@color/selector_chip_text</item>
+        <item name="checkedIconTint">@color/md_theme_dark_secondary</item>
+    </style>
+
+    <!-- ══════════════════════════════════════════════
+         Dark Register Role Button
+    ══════════════════════════════════════════════ -->
+    <style name="Widget.PhotoConnect.RegisterRoleButton" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="cornerRadius">20dp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/selector_toggle_text</item>
+        <item name="backgroundTint">@color/selector_toggle_bg</item>
+        <item name="iconTint">@color/selector_toggle_text</item>
+        <item name="strokeColor">@color/md_theme_dark_outlineVariant</item>
+        <item name="strokeWidth">1.5dp</item>
+        <item name="android:minHeight">72dp</item>
+    </style>
+
 </resources>

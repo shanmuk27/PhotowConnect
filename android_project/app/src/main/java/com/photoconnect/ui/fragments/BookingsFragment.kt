@@ -45,6 +45,7 @@ import com.photoconnect.utils.toast
 import com.photoconnect.viewmodel.BookingViewModel
 import com.photoconnect.viewmodel.EventViewModel
 import com.photoconnect.viewmodel.NotificationViewModel
+import com.photoconnect.viewmodel.TakerAccountViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import java.net.URLEncoder
 import java.util.Calendar
@@ -59,6 +60,7 @@ class BookingsFragment : Fragment() {
     private val bookingVm: BookingViewModel by viewModels()
     private val eventVm: EventViewModel by viewModels()
     private val notificationsVm: NotificationViewModel by viewModels()
+    private val accountVm: TakerAccountViewModel by viewModels()
 
     @Inject lateinit var session: SessionManager
     @Inject lateinit var takerRepo: TakerRepository
@@ -108,6 +110,7 @@ class BookingsFragment : Fragment() {
             },
             onEdit = { showEventSheet(it) },
             onShare = { shareEventStatement(it) },
+            onReport = { reportEventCounterparty(it) },
             onCall = { callEventPhone(it) },
             onDelete = { confirmDeleteEvent(it) },
         )
@@ -433,6 +436,19 @@ class BookingsFragment : Fragment() {
                 }
             }
         }
+        accountVm.reportUserState.observe(viewLifecycleOwner) { result ->
+            when (result) {
+                is Result.Loading -> binding.progressBar.show()
+                is Result.Success -> {
+                    binding.progressBar.hide()
+                    toast(getString(R.string.report_submitted))
+                }
+                is Result.Error -> {
+                    binding.progressBar.hide()
+                    toast(getString(R.string.report_failed, result.message))
+                }
+            }
+        }
     }
 
     private fun scopedEvents(): List<EventEntity> {
@@ -484,6 +500,87 @@ class BookingsFragment : Fragment() {
         if (!session.isTaker()) return SessionManager.ROLE_CLIENT
         val isReceivedBooking = event.takerId == session.getTakerActorId() && event.bookingId != null
         return if (isReceivedBooking) SessionManager.ROLE_TAKER else SessionManager.ROLE_CLIENT
+    }
+
+    private fun reportEventCounterparty(event: EventEntity) {
+        val actionRole = actionRoleFor(event)
+        val targetRole: String
+        val targetId: Int
+        val displayName: String
+        if (actionRole == SessionManager.ROLE_TAKER) {
+            targetRole = SessionManager.ROLE_CLIENT
+            targetId = event.clientId ?: 0
+            displayName = event.clientName?.takeIf { it.isNotBlank() } ?: getString(R.string.booking_default_client)
+        } else {
+            targetRole = SessionManager.ROLE_TAKER
+            targetId = event.takerId ?: 0
+            displayName = event.takerName?.takeIf { it.isNotBlank() } ?: getString(R.string.booking_default_taker)
+        }
+        if (targetId <= 0) {
+            toast(getString(R.string.report_account_unavailable))
+            return
+        }
+        showReportDialog(
+            targetRole = targetRole,
+            targetId = targetId,
+            displayName = displayName,
+            contextType = if (event.bookingId != null) "booking" else "event",
+            contextId = event.bookingId ?: event.id,
+        )
+    }
+
+    private fun showReportDialog(
+        targetRole: String,
+        targetId: Int,
+        displayName: String,
+        contextType: String?,
+        contextId: Int?,
+    ) {
+        val content = android.widget.LinearLayout(requireContext()).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, 0, pad, 0)
+        }
+        val reasonInput = com.google.android.material.textfield.TextInputEditText(requireContext()).apply {
+            minLines = 2
+        }
+        val reasonLayout = com.google.android.material.textfield.TextInputLayout(requireContext()).apply {
+            hint = getString(R.string.report_reason_hint)
+            addView(reasonInput)
+        }
+        val detailsInput = com.google.android.material.textfield.TextInputEditText(requireContext()).apply {
+            minLines = 3
+        }
+        val detailsLayout = com.google.android.material.textfield.TextInputLayout(requireContext()).apply {
+            hint = getString(R.string.report_details_hint)
+            addView(detailsInput)
+        }
+        content.addView(reasonLayout)
+        content.addView(detailsLayout)
+
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(getString(R.string.report_account_title, displayName))
+            .setView(content)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.submit, null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val reason = reasonInput.text?.toString()?.trim().orEmpty()
+            if (reason.isBlank()) {
+                reasonLayout.error = getString(R.string.report_reason_required)
+                return@setOnClickListener
+            }
+            reasonLayout.error = null
+            accountVm.submitUserReport(
+                targetRole = targetRole,
+                targetId = targetId,
+                reason = reason,
+                details = detailsInput.text?.toString()?.trim()?.ifBlank { null },
+                contextType = contextType,
+                contextId = contextId,
+            )
+            dialog.dismiss()
+        }
     }
 
     private fun confirmBookingAction(event: EventEntity, targetStatus: String) {
@@ -1109,7 +1206,7 @@ class BookingsFragment : Fragment() {
             if (result !is Result.Success) return@observe
             result.data.notifications
                 .filter { !it.isRead && it.type in eventNotificationTypes && markedNotificationIds.add(it.id) }
-                .forEach { notificationsVm.markRead(it.id) }
+                .forEach { notificationsVm.markRead(it) }
         }
         notificationsVm.fetchNotifications()
     }

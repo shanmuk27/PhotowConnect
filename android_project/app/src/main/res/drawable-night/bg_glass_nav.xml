@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark mode glassmorphic nav bar: deep navy glass pill -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:left="8dp"
+        android:top="8dp"
+        android:right="8dp"
+        android:bottom="0dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#33000000" />
+            <corners android:radius="32dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="4dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#F00C1526" />
+            <stroke android:width="1dp" android:color="#401E2D42" />
+            <corners android:radius="32dp" />
+        </shape>
+    </item>
+</layer-list>

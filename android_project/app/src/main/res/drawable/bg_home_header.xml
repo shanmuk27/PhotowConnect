@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen hero header: deep navy → rich orange diagonal gradient -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <gradient
         android:angle="135"
-        android:startColor="?attr/colorPrimaryContainer"
-        android:centerColor="?attr/colorSecondaryContainer"
-        android:endColor="?attr/colorSurface"
+        android:startColor="#0F1C2E"
+        android:centerColor="#1A2B45"
+        android:endColor="#F97316"
         android:type="linear" />
-    <corners android:bottomLeftRadius="40dp" android:bottomRightRadius="40dp"/>
+    <corners
+        android:bottomLeftRadius="36dp"
+        android:bottomRightRadius="36dp" />
 </shape>

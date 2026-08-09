@@ -1,4 +1,4 @@
-# PhotoConnect Regression Test Cases
+# TakerConnect Regression Test Cases
 
 Run these after deploying the PHP API and installing a fresh Android debug build.
 

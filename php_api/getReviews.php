@@ -8,8 +8,11 @@ $offset = ($page-1)*$limit;
 if (!$takerId) respond(false,'Missing takerId',[],422);
 try {
     $db = getDB();
-    $auth = requireAuthenticatedUser();
-    rateLimit('reviews_read_user:' . (int)$auth['user_id'], 'reviews-read', 240, 60);
+    $auth = requireAuthenticatedUser(false);
+    if ($auth) {
+        rateLimit('reviews_read_user:' . (int)$auth['user_id'], 'reviews-read', 240, 60);
+    }
+    rateLimit('reviews_read_ip:' . clientIpIdentifier(), 'reviews-read-ip', 360, 60);
     $taker = $db->prepare('SELECT avg_rating,review_count FROM takers WHERE id=? LIMIT 1');
     $taker->execute([$takerId]);
     $takerRow = $taker->fetch();

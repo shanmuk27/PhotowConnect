@@ -34,17 +34,17 @@
 
             <ImageView
                 android:id="@+id/ivLogo"
-                android:layout_width="88dp"
-                android:layout_height="88dp"
+                android:layout_width="112dp"
+                android:layout_height="112dp"
                 android:layout_marginTop="56dp"
                 android:background="@drawable/bg_chip_white"
                 android:contentDescription="@string/app_name"
-                android:padding="18dp"
-                android:src="@drawable/ic_camera"
+                android:padding="8dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_launcher_foreground"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:tint="?attr/colorPrimary" />
+                app:layout_constraintTop_toTopOf="parent" />
 
             <TextView
                 android:id="@+id/tvWelcome"

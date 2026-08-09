@@ -16,9 +16,16 @@
  */
 
 require_once 'config.php';
+require_once 'trustHelpers.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     respond(false, 'Method not allowed', [], 405);
+}
+
+if (pc_request_exceeds_post_max_size()) {
+    pc_log_upload_failure('uploadProfileImage', 'Request exceeded post_max_size before form fields were parsed');
+    $limit = pc_upload_limit_data();
+    respond(false, 'Profile image could not be reduced enough. Required under ' . $limit['required_max_label'] . ', current upload is ' . $limit['current_label'] . '.', $limit, 413);
 }
 
 // ── Validate inputs ───────────────────────────────────────────
@@ -30,13 +37,7 @@ $scope = in_array($_POST['scope'] ?? '', ['public', 'profile-only'])
     : 'public';
 
 if (empty($_FILES['image']) || $_FILES['image']['error'] !== UPLOAD_ERR_OK) {
-    $errMap = [
-        UPLOAD_ERR_INI_SIZE  => 'File exceeds server limit',
-        UPLOAD_ERR_FORM_SIZE => 'File exceeds form limit',
-        UPLOAD_ERR_NO_FILE   => 'No image file uploaded',
-    ];
-    $code = $_FILES['image']['error'] ?? UPLOAD_ERR_NO_FILE;
-    respond(false, $errMap[$code] ?? 'Upload error', [], 422);
+    pc_respond_upload_error('uploadProfileImage', (int)($_FILES['image']['error'] ?? UPLOAD_ERR_NO_FILE), 'profile image');
 }
 
 $file     = $_FILES['image'];
@@ -45,12 +46,13 @@ if ($file['size'] > $maxBytes) {
     respond(false, 'Image must be under 8 MB', [], 422);
 }
 
-// Verify MIME by reading actual bytes — not trusting client header
-$finfo    = new finfo(FILEINFO_MIME_TYPE);
-$mimeType = $finfo->file($file['tmp_name']);
+$mimeType = pc_detect_verification_upload_mime_type($file['tmp_name'], (string)($file['name'] ?? ''));
 $allowed  = ['image/jpeg', 'image/png', 'image/webp'];
 if (!in_array($mimeType, $allowed, true)) {
     respond(false, 'Only JPEG, PNG or WebP images are allowed', [], 422);
+}
+if (!function_exists('imagecreatetruecolor') && $mimeType !== 'image/jpeg') {
+    respond(false, 'Profile upload currently supports JPEG photos on this server. Please upload a JPG image.', [], 422);
 }
 $sizeInfo = @getimagesize($file['tmp_name']);
 if (!is_array($sizeInfo) || empty($sizeInfo[0]) || empty($sizeInfo[1])) {
@@ -78,7 +80,11 @@ $cacheDir  = $baseDir . '/PhotoConnectImages/photos/cache/profile_images/'   . $
 
 foreach ([$uploadDir, $cacheDir] as $dir) {
     if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
-        respond(false, 'Cannot create storage directory', [], 500);
+        pc_log_upload_failure('uploadProfileImage', 'Cannot create storage directory', [
+            'directory' => $dir,
+            'parent_writable' => is_writable(dirname($dir)) ? 1 : 0,
+        ]);
+        respond(false, 'Cannot create profile image storage directory. Check server folder permissions.', [], 422);
     }
 }
 
@@ -88,70 +94,66 @@ $origFile = $uploadDir . '/original_' . $hash . '.jpg';
 $thumbFile = $cacheDir  . '/thumb_'    . $hash . '.jpg';   // 120×120
 $medFile   = $cacheDir  . '/medium_'   . $hash . '.jpg';   // 480px wide
 
-// ── Load source image using GD ────────────────────────────────
-$src = match ($mimeType) {
-    'image/jpeg' => imagecreatefromjpeg($file['tmp_name']),
-    'image/png'  => imagecreatefrompng($file['tmp_name']),
-    'image/webp' => imagecreatefromwebp($file['tmp_name']),
-    default      => false,
-};
-if (!$src) respond(false, 'Could not read image data', [], 422);
+if (function_exists('imagecreatetruecolor')) {
+    $src = match ($mimeType) {
+        'image/jpeg' => @imagecreatefromjpeg($file['tmp_name']),
+        'image/png'  => @imagecreatefrompng($file['tmp_name']),
+        'image/webp' => @imagecreatefromwebp($file['tmp_name']),
+        default      => false,
+    };
+    if (!$src) respond(false, 'Could not read image data', [], 422);
 
-$srcW = imagesx($src);
-$srcH = imagesy($src);
+    $srcW = imagesx($src);
+    $srcH = imagesy($src);
 
-// ── Helper: resize preserving aspect ─────────────────────────
-function resizeImage(
-    GdImage $src,
-    int     $srcW,
-    int     $srcH,
-    int     $maxW,
-    int     $maxH,
-    bool    $crop = false
-): GdImage {
-    if ($crop) {
-        // Center-crop to exact maxW × maxH
-        $ratio  = max($maxW / $srcW, $maxH / $srcH);
-        $newW   = (int)round($srcW * $ratio);
-        $newH   = (int)round($srcH * $ratio);
-        $offX   = (int)(($newW - $maxW) / 2);
-        $offY   = (int)(($newH - $maxH) / 2);
-
-        $tmp    = imagecreatetruecolor($newW, $newH);
-        imagecopyresampled($tmp, $src, 0, 0, 0, 0, $newW, $newH, $srcW, $srcH);
-
-        $out = imagecreatetruecolor($maxW, $maxH);
-        imagecopy($out, $tmp, 0, 0, $offX, $offY, $maxW, $maxH);
-        imagedestroy($tmp);
+    function resizeImage(
+        GdImage $src,
+        int     $srcW,
+        int     $srcH,
+        int     $maxW,
+        int     $maxH,
+        bool    $crop = false
+    ): GdImage {
+        if ($crop) {
+            $ratio  = max($maxW / $srcW, $maxH / $srcH);
+            $newW   = (int)round($srcW * $ratio);
+            $newH   = (int)round($srcH * $ratio);
+            $offX   = (int)(($newW - $maxW) / 2);
+            $offY   = (int)(($newH - $maxH) / 2);
+            $tmp    = imagecreatetruecolor($newW, $newH);
+            imagecopyresampled($tmp, $src, 0, 0, 0, 0, $newW, $newH, $srcW, $srcH);
+            $out = imagecreatetruecolor($maxW, $maxH);
+            imagecopy($out, $tmp, 0, 0, $offX, $offY, $maxW, $maxH);
+            imagedestroy($tmp);
+            return $out;
+        }
+        $ratio = min($maxW / $srcW, $maxH / $srcH, 1.0);
+        $dstW  = max(1, (int)round($srcW * $ratio));
+        $dstH  = max(1, (int)round($srcH * $ratio));
+        $out = imagecreatetruecolor($dstW, $dstH);
+        imagecopyresampled($out, $src, 0, 0, 0, 0, $dstW, $dstH, $srcW, $srcH);
         return $out;
     }
 
-    // Fit within maxW × maxH
-    $ratio = min($maxW / $srcW, $maxH / $srcH, 1.0); // never upscale
-    $dstW  = max(1, (int)round($srcW * $ratio));
-    $dstH  = max(1, (int)round($srcH * $ratio));
-
-    $out = imagecreatetruecolor($dstW, $dstH);
-    imagecopyresampled($out, $src, 0, 0, 0, 0, $dstW, $dstH, $srcW, $srcH);
-    return $out;
+    $orig = resizeImage($src, $srcW, $srcH, 1600, 1600);
+    imagejpeg($orig, $origFile, 88);
+    imagedestroy($orig);
+    $med = resizeImage($src, $srcW, $srcH, 480, 480);
+    imagejpeg($med, $medFile, 75);
+    imagedestroy($med);
+    $thumb = resizeImage($src, $srcW, $srcH, 120, 120, crop: true);
+    imagejpeg($thumb, $thumbFile, 80);
+    imagedestroy($thumb);
+    imagedestroy($src);
+} elseif (@copy($file['tmp_name'], $origFile)) {
+    @copy($origFile, $thumbFile);
+    @copy($origFile, $medFile);
+} else {
+    pc_log_upload_failure('uploadProfileImage', 'Could not save profile image without GD', [
+        'target_directory_writable' => is_writable($uploadDir) ? 1 : 0,
+    ]);
+    respond(false, 'Could not save profile image. Check server folder permissions.', [], 422);
 }
-
-// ── Save original (resize if huge, ≤ 1600px wide) ────────────
-$orig = resizeImage($src, $srcW, $srcH, 1600, 1600);
-imagejpeg($orig, $origFile, 88);
-imagedestroy($orig);
-
-// ── Save medium preview (480px wide) ─────────────────────────
-$med = resizeImage($src, $srcW, $srcH, 480, 480);
-imagejpeg($med, $medFile, 75);
-imagedestroy($med);
-
-// ── Save thumbnail (120×120 center-cropped) ───────────────────
-$thumb = resizeImage($src, $srcW, $srcH, 120, 120, crop: true);
-imagejpeg($thumb, $thumbFile, 80);
-imagedestroy($thumb);
-
-imagedestroy($src);
 
 // ── Build public URLs ─────────────────────────────────────────
 $origPath  = 'PhotoConnectImages/photos/original/profile_images/' . $takerId . '/original_' . $hash . '.jpg';
@@ -189,7 +191,8 @@ try {
     $db->rollBack();
     // Clean up files on DB failure
     pc_delete_image_and_cache($origFile);
-    respond(false, $e->getMessage(), [], 500);
+    pc_log_runtime_error('uploadProfileImage DB error: ' . $e->getMessage());
+    respond(false, 'Could not save profile image right now. Please try again.', [], 422);
 }
 
 $oldOrigPath = projectFilePathFromUrl((string)($oldUrls['profile_image_url'] ?? ''));

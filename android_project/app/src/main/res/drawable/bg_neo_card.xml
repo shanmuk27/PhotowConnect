@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Neumorphism-style card for light mode.
+    Achieved with a layer-list:
+    - Bottom-right dark shadow
+    - Top-left light highlight
+    - Surface fill on top
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Dark shadow (bottom-right) -->
+    <item android:left="4dp" android:top="4dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#20B8C4D8" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <!-- Light highlight (top-left) -->
+    <item android:right="4dp" android:bottom="4dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#CCFFFFFF" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <!-- Surface -->
+    <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#F8FAFC" />
+            <corners android:radius="22dp" />
+        </shape>
+    </item>
+</layer-list>

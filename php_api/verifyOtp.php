@@ -10,7 +10,7 @@ $data = json_decode($input, true) ?: [];
 $phone = normalize_phone_digits_string((string)($data['phone'] ?? ''));
 $otp = trim((string)($data['otp'] ?? ''));
 
-if (strlen($phone) !== 10 || empty($otp)) {
+if (strlen($phone) !== 10 || $otp === '') {
     respond(false, 'Phone and OTP are required', [], 400);
 }
 

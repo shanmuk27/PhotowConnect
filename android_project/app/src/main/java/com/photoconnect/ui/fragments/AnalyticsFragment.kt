@@ -12,6 +12,7 @@ import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
+import com.google.android.material.color.MaterialColors
 import com.photoconnect.R
 import com.photoconnect.databinding.FragmentAnalyticsBinding
 import com.photoconnect.db.EventEntity
@@ -121,6 +122,7 @@ class AnalyticsFragment : Fragment() {
     }
 
     private fun createBreakdownRow(label: String, amount: Double): LinearLayout {
+        val primaryTextColor = MaterialColors.getColor(binding.root, com.google.android.material.R.attr.colorOnSurface)
         val row = LinearLayout(requireContext()).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             orientation = LinearLayout.HORIZONTAL
@@ -131,6 +133,7 @@ class AnalyticsFragment : Fragment() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             text = label
             textSize = 14f
+            setTextColor(primaryTextColor)
         }
         
         val amountView = TextView(requireContext()).apply {
@@ -139,6 +142,7 @@ class AnalyticsFragment : Fragment() {
             val typeFace = android.graphics.Typeface.defaultFromStyle(android.graphics.Typeface.BOLD)
             setTypeface(typeFace)
             textSize = 14f
+            setTextColor(primaryTextColor)
         }
         
         row.addView(name)
@@ -248,9 +252,13 @@ class AnalyticsFragment : Fragment() {
     
     private fun renderServiceBreakdown(events: List<EventEntity>) {
         binding.layoutServiceBreakdown.removeAllViews()
+        val primaryTextColor = MaterialColors.getColor(binding.root, com.google.android.material.R.attr.colorOnSurface)
         
         if (events.isEmpty()) {
-            val empty = TextView(requireContext()).apply { text = getString(R.string.analytics_no_data_available) }
+            val empty = TextView(requireContext()).apply {
+                text = getString(R.string.analytics_no_data_available)
+                setTextColor(primaryTextColor)
+            }
             binding.layoutServiceBreakdown.addView(empty)
             return
         }
@@ -273,6 +281,7 @@ class AnalyticsFragment : Fragment() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 text = service.toServiceLabel(requireContext())
                 textSize = 14f
+                setTextColor(primaryTextColor)
             }
             
             val amount = TextView(requireContext()).apply {
@@ -281,6 +290,7 @@ class AnalyticsFragment : Fragment() {
                 val typeFace = android.graphics.Typeface.defaultFromStyle(android.graphics.Typeface.BOLD)
                 setTypeface(typeFace)
                 textSize = 14f
+                setTextColor(primaryTextColor)
             }
             
             row.addView(name)
@@ -291,6 +301,8 @@ class AnalyticsFragment : Fragment() {
     
     private fun renderOutstandingBalances(events: List<EventEntity>) {
         binding.layoutOutstanding.removeAllViews()
+        val primaryTextColor = MaterialColors.getColor(binding.root, com.google.android.material.R.attr.colorOnSurface)
+        val secondaryTextColor = MaterialColors.getColor(binding.root, com.google.android.material.R.attr.colorOnSurfaceVariant)
         
         val outstanding = events.filter { it.totalAmount > it.paidAmount }
             .sortedByDescending { it.totalAmount - it.paidAmount }
@@ -323,11 +335,13 @@ class AnalyticsFragment : Fragment() {
                 textSize = 14f
                 val typeFace = android.graphics.Typeface.defaultFromStyle(android.graphics.Typeface.BOLD)
                 setTypeface(typeFace)
+                setTextColor(primaryTextColor)
             }
             
             val eventTitle = TextView(requireContext()).apply {
                 text = "${event.title} (${event.eventDate})"
                 textSize = 12f
+                setTextColor(secondaryTextColor)
             }
             
             infoLayout.addView(clientName)

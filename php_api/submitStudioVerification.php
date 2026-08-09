@@ -83,10 +83,16 @@ try {
         $ownerStatus,
     ]);
 
+    $studioTrust = null;
+    try {
+        $studioTrust = pc_studio_trust_summary($db, $clientId);
+    } catch (Throwable $summaryError) {
+        pc_log_runtime_error('submitStudioVerification summary error: ' . $summaryError->getMessage());
+    }
     respond(true, 'Verification submitted for admin review', [
-        'studio_trust' => pc_studio_trust_summary($db, $clientId),
+        'studio_trust' => $studioTrust,
     ]);
-} catch (PDOException $e) {
-    pc_log_runtime_error('submitStudioVerification DB error: ' . $e->getMessage());
+} catch (Throwable $e) {
+    pc_log_runtime_error('submitStudioVerification error: ' . $e->getMessage());
     respond(false, 'Could not submit verification right now. Please try again.', [], 500);
 }

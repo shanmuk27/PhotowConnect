@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Scrim overlay for hero images: transparent → rich navy bottom -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <gradient
         android:angle="270"
         android:startColor="#00000000"
-        android:centerColor="#00000000"
-        android:endColor="#88000000"
+        android:centerColor="#440F1C2E"
+        android:endColor="#CC0F1C2E"
         android:type="linear" />
 </shape>

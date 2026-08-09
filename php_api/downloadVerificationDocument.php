@@ -49,14 +49,15 @@ try {
         respond(false, 'Verification document not found', [], 404);
     }
 
-    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($absolutePath) ?: 'application/octet-stream';
-    $safeName = preg_replace('/[^a-zA-Z0-9_.-]/', '_', $documentType) . '.' . pathinfo($absolutePath, PATHINFO_EXTENSION);
+    $mime = pc_detect_stored_verification_mime_type($absolutePath);
+    $safeName = preg_replace('/[^a-zA-Z0-9_.-]/', '_', $documentType) . '.' . pathinfo($relativePath, PATHINFO_EXTENSION);
     header_remove('Content-Type');
     header('Content-Type: ' . $mime);
     header('Content-Length: ' . filesize($absolutePath));
     header('Content-Disposition: inline; filename="' . $safeName . '"');
     readfile($absolutePath);
     exit;
-} catch (PDOException $e) {
-    respond(false, $e->getMessage(), [], 500);
+} catch (Throwable $e) {
+    pc_log_runtime_error('downloadVerificationDocument error: ' . $e->getMessage());
+    respond(false, 'Could not download verification document right now. Please try again.', [], 500);
 }

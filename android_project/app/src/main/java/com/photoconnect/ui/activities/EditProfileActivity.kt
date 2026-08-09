@@ -45,7 +45,9 @@ import com.photoconnect.utils.serviceLabels
 import com.photoconnect.utils.toCustomServiceSlug
 import com.photoconnect.utils.toServiceSummary
 import com.photoconnect.utils.toast
-import com.photoconnect.viewmodel.TakerDetailViewModel
+import com.photoconnect.viewmodel.TakerProfileViewModel
+import com.photoconnect.viewmodel.ProfileImageViewModel
+import com.photoconnect.viewmodel.TakerAccountViewModel
 import com.photoconnect.viewmodel.PincodeViewModel
 import com.photoconnect.viewmodel.AuthViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -55,7 +57,9 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class EditProfileActivity : AppCompatActivity() {
     private lateinit var b: ActivityEditProfileBinding
-    private val detailVm: TakerDetailViewModel by viewModels()
+    private val profileVm: TakerProfileViewModel by viewModels()
+    private val imageVm: ProfileImageViewModel by viewModels()
+    private val accountVm: TakerAccountViewModel by viewModels()
     private val pincodeVm: PincodeViewModel by viewModels()
     private val authVm: AuthViewModel by viewModels()
 
@@ -100,7 +104,7 @@ class EditProfileActivity : AppCompatActivity() {
             pendingImageUri = croppedUri
             renderAvatar(croppedUri.toString(), null, bypassCache = true)
             if (session.isClient()) {
-                detailVm.uploadClientProfileImage(session.getClientActorId(), croppedUri, applicationContext)
+                imageVm.uploadClientProfileImage(session.getClientActorId(), croppedUri, applicationContext)
             } else {
                 showScopeDialog(croppedUri)
             }
@@ -147,7 +151,6 @@ class EditProfileActivity : AppCompatActivity() {
             b.dividerLanguagesAddress.visibility = View.GONE
             b.dividerAddressSocial.visibility = View.GONE
             b.dividerAccountBottom.visibility = View.GONE
-            b.btnDeleteAccount.visibility = View.GONE
         } else {
             b.rowNameEmail.setOnClickListener { showEditNameEmailDialog() }
             b.rowPhone.setOnClickListener { showEditPhoneDialog() }
@@ -161,9 +164,16 @@ class EditProfileActivity : AppCompatActivity() {
             if (deleteInFlight) return@setOnClickListener
             MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.delete_account_title)
-                .setMessage(R.string.delete_account_message)
+                .setMessage(
+                    if (session.isClient()) R.string.delete_client_account_message
+                    else R.string.delete_account_message
+                )
                 .setPositiveButton(R.string.delete) { _, _ ->
-                    detailVm.deleteTakerAccount(session.getTakerActorId())
+                    if (session.isClient()) {
+                        accountVm.deleteClientAccount(session.getClientActorId())
+                    } else {
+                        accountVm.deleteTakerAccount(session.getTakerActorId())
+                    }
                 }
                 .setNegativeButton(R.string.cancel, null)
                 .show()
@@ -174,7 +184,7 @@ class EditProfileActivity : AppCompatActivity() {
         if (session.isClient()) {
             renderClientSettings()
         } else {
-            detailVm.takerState.observe(this) { result ->
+            profileVm.takerState.observe(this) { result ->
             if (result !is Result.Success) return@observe
             val taker = result.data
             currentTaker = taker
@@ -206,10 +216,10 @@ class EditProfileActivity : AppCompatActivity() {
                 loadAvatarFromTaker(taker)
             }
         }
-            detailVm.fetchTakerProfile(session.getTakerActorId(), force = true)
+            profileVm.fetchTakerProfile(session.getTakerActorId(), force = true)
         }
 
-        detailVm.uploadImageState.observe(this) { result ->
+        imageVm.uploadImageState.observe(this) { result ->
             when (result) {
                 is Result.Loading -> {
                     isAvatarUploading = true
@@ -246,7 +256,7 @@ class EditProfileActivity : AppCompatActivity() {
             }
         }
 
-        detailVm.deleteAccountState.observe(this) { result ->
+        accountVm.deleteAccountState.observe(this) { result ->
             when (result) {
                 is Result.Loading -> {
                     deleteInFlight = true
@@ -270,7 +280,7 @@ class EditProfileActivity : AppCompatActivity() {
             }
         }
 
-        detailVm.updateState.observe(this) { result ->
+        profileVm.updateState.observe(this) { result ->
             when (result) {
                 Result.Loading -> Unit
                 is Result.Success -> {
@@ -395,7 +405,7 @@ class EditProfileActivity : AppCompatActivity() {
 
     private fun submitClientProfileUpdate(request: UpdateClientProfileRequest) {
         pendingClientProfileUpdate = request
-        detailVm.updateClientProfile(request)
+        profileVm.updateClientProfile(request)
     }
 
     private fun saveClientProfileToSession(req: UpdateClientProfileRequest) {
@@ -422,7 +432,7 @@ class EditProfileActivity : AppCompatActivity() {
         val input = TextInputEditText(this).apply {
             setText(value)
             this.inputType = inputType
-            setSingleLine(true)
+            isSingleLine = true
             if (inputType == InputType.TYPE_CLASS_PHONE) {
                 filters = arrayOf(android.text.InputFilter.LengthFilter(10))
             }
@@ -450,7 +460,7 @@ class EditProfileActivity : AppCompatActivity() {
 
     private fun dispatchUpdate(req: UpdateTakerRequest) {
         pendingTakerProfileUpdate = req
-        detailVm.updateProfile(req)
+        profileVm.updateProfile(req)
     }
 
     private fun saveTakerProfileToSession(req: UpdateTakerRequest) {
@@ -476,10 +486,10 @@ class EditProfileActivity : AppCompatActivity() {
         val bottomSheet = com.google.android.material.bottomsheet.BottomSheetDialog(this)
         val wrapper = layoutInflater.inflate(R.layout.bottom_sheet_edit_wrapper, null)
         
-        wrapper.findViewById<android.widget.TextView>(R.id.tvSheetTitle).text = title
+        wrapper.findViewById<TextView>(R.id.tvSheetTitle).text = title
         wrapper.findViewById<android.widget.FrameLayout>(R.id.sheetContentContainer).addView(contentView)
         
-        wrapper.findViewById<android.view.View>(R.id.btnSheetSave).setOnClickListener {
+        wrapper.findViewById<View>(R.id.btnSheetSave).setOnClickListener {
             if (onSave()) {
                 bottomSheet.dismiss()
             }
@@ -581,7 +591,7 @@ class EditProfileActivity : AppCompatActivity() {
         val otpInput = TextInputEditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             filters = arrayOf(android.text.InputFilter.LengthFilter(6))
-            setSingleLine(true)
+            isSingleLine = true
         }
         val otpLayout = TextInputLayout(this).apply {
             hint = getString(R.string.enter_otp_code)
@@ -725,7 +735,7 @@ class EditProfileActivity : AppCompatActivity() {
                     if ("other" in tempSelectedServices) {
                         val input = EditText(this).apply {
                             hint = getString(R.string.service_other_hint)
-                            setSingleLine(true)
+                            isSingleLine = true
                         }
                         MaterialAlertDialogBuilder(this)
                             .setTitle(R.string.add_custom_service)
@@ -1008,7 +1018,7 @@ class EditProfileActivity : AppCompatActivity() {
                 uploadStarted = true
                 selectedScope = scopeKeys[chosen]
                 dialog.dismiss()
-                detailVm.uploadProfileImage(session.getTakerActorId(), selectedScope, uri, applicationContext)
+                imageVm.uploadProfileImage(session.getTakerActorId(), selectedScope, uri, applicationContext)
             }
         }
         dialog.setOnDismissListener {

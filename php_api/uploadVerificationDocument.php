@@ -6,6 +6,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     respond(false, 'Method not allowed', [], 405);
 }
 
+if (pc_request_exceeds_post_max_size()) {
+    pc_log_upload_failure('uploadVerificationDocument', 'Request exceeded post_max_size before form fields were parsed');
+    $limit = pc_upload_limit_data();
+    respond(false, 'Verification document could not be reduced enough. Required under ' . $limit['required_max_label'] . ', current upload is ' . $limit['current_label'] . '.', $limit, 413);
+}
+
 $targetRole = strtolower(trim((string)($_POST['target_role'] ?? $_POST['role'] ?? '')));
 $targetId = (int)($_POST['target_id'] ?? $_POST['actor_id'] ?? 0);
 $documentType = strtolower(trim((string)($_POST['document_type'] ?? '')));
@@ -22,6 +28,15 @@ if ($targetRole === 'client') {
     $targetRole = 'studio';
 }
 if (!is_array($file)) {
+    pc_log_upload_failure('uploadVerificationDocument', 'Verification upload field is missing', [
+        'has_document' => isset($_FILES['document']) ? 1 : 0,
+        'has_file' => isset($_FILES['file']) ? 1 : 0,
+        'post_exceeds_limit' => pc_request_exceeds_post_max_size() ? 1 : 0,
+    ]);
+    if (pc_request_exceeds_post_max_size()) {
+        $limit = pc_upload_limit_data();
+        respond(false, 'Verification document could not be reduced enough. Required under ' . $limit['required_max_label'] . ', current upload is ' . $limit['current_label'] . '.', $limit, 413);
+    }
     respond(false, 'Attach a verification document', [], 422);
 }
 
@@ -29,6 +44,7 @@ try {
     $db = getDB();
     ensureTrustSchema($db);
     $auth = requireAuthenticatedUser();
+    $newRelativePath = null;
 
     if ($targetRole === 'taker') {
         authorizeTaker($db, $auth, $targetId);
@@ -40,6 +56,7 @@ try {
         $oldStmt->execute([$targetId]);
         $oldPath = (string)($oldStmt->fetchColumn() ?: '');
         $relativePath = pc_store_verification_upload($file, 'taker', $targetId, $documentType);
+        $newRelativePath = $relativePath;
         $stmt = $db->prepare(
             "INSERT INTO taker_verifications(taker_id, aadhaar_status, aadhaar_front_url)
              VALUES(?, 'pending', ?)
@@ -49,11 +66,18 @@ try {
                 updated_at=NOW()"
         );
         $stmt->execute([$targetId, $relativePath]);
+        $newRelativePath = null;
         if ($oldPath !== '' && $oldPath !== $relativePath) {
             pc_delete_verification_private_file($oldPath);
         }
+        $takerTrust = null;
+        try {
+            $takerTrust = pc_taker_trust_summary($db, $targetId);
+        } catch (Throwable $summaryError) {
+            pc_log_runtime_error('uploadVerificationDocument taker summary error: ' . $summaryError->getMessage());
+        }
         respond(true, 'Aadhaar document submitted for admin review', [
-            'taker_trust' => pc_taker_trust_summary($db, $targetId),
+            'taker_trust' => $takerTrust,
         ]);
     }
 
@@ -64,6 +88,7 @@ try {
     }
 
     $relativePath = pc_store_verification_upload($file, 'studio', $targetId, $documentType);
+    $newRelativePath = $relativePath;
     $columnMap = [
         'gst_certificate' => 'gst_certificate_url',
         'shop_license' => 'shop_license_url',
@@ -97,13 +122,24 @@ try {
         );
         $stmt->execute([$targetId, $path, $relativePath]);
     }
+    $newRelativePath = null;
     if ($oldPath !== '' && $oldPath !== $relativePath) {
         pc_delete_verification_private_file($oldPath);
     }
 
+    $studioTrust = null;
+    try {
+        $studioTrust = pc_studio_trust_summary($db, $targetId);
+    } catch (Throwable $summaryError) {
+        pc_log_runtime_error('uploadVerificationDocument studio summary error: ' . $summaryError->getMessage());
+    }
     respond(true, 'Studio verification document submitted for admin review', [
-        'studio_trust' => pc_studio_trust_summary($db, $targetId),
+        'studio_trust' => $studioTrust,
     ]);
-} catch (PDOException $e) {
-    respond(false, $e->getMessage(), [], 500);
+} catch (Throwable $e) {
+    if (!empty($newRelativePath ?? null)) {
+        pc_delete_verification_private_file($newRelativePath);
+    }
+    pc_log_runtime_error('uploadVerificationDocument error: ' . $e->getMessage());
+    respond(false, 'Could not upload verification document right now. ' . $e->getMessage(), [], 422);
 }

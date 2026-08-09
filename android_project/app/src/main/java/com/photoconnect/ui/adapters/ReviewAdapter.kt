@@ -19,7 +19,7 @@ class ReviewAdapter : ListAdapter<ReviewEntity, ReviewAdapter.VH>(DIFF) {
 
     override fun getItemViewType(position: Int): Int = VIEW_TYPE
 
-    inner class VH(private val b: ItemReviewBinding) : RecyclerView.ViewHolder(b.root) {
+    class VH(private val b: ItemReviewBinding) : RecyclerView.ViewHolder(b.root) {
         fun bind(r: ReviewEntity) {
             b.tvReviewer.text   = r.clientName.ifBlank { b.root.context.getString(R.string.booking_default_client) }
             b.tvComment.text    = r.comment?.takeIf { it.isNotBlank() } ?: b.root.context.getString(R.string.review_no_comment)

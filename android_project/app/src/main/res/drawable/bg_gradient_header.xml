@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- General purpose gradient header: navy → orange -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <gradient android:startColor="#1A56DB" android:endColor="#7C3AED" android:angle="135" android:type="linear" />
+    <gradient
+        android:startColor="#0F1C2E"
+        android:centerColor="#1A2B45"
+        android:endColor="#F97316"
+        android:angle="135"
+        android:type="linear" />
 </shape>

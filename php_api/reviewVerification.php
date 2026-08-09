@@ -86,13 +86,21 @@ function pc_send_verification_rejection_email(PDO $db, string $targetRole, int $
         return;
     }
 
-    $name = trim((string)($row['name'] ?? 'PhotoConnect user')) ?: 'PhotoConnect user';
+    $name = trim((string)($row['name'] ?? 'Taker Connect user')) ?: 'Taker Connect user';
+    $message = $notes !== '' ? $notes : 'Please upload a clearer or correct document and submit verification again.';
     $safeName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
     $safeItems = htmlspecialchars($items, ENT_QUOTES, 'UTF-8');
-    $safeNotes = htmlspecialchars($notes !== '' ? $notes : 'Please upload a clearer or correct document and submit verification again.', ENT_QUOTES, 'UTF-8');
-    $html = "<p>Hello {$safeName},</p><p>Your PhotoConnect verification documents were rejected.</p><p><strong>Rejected:</strong> {$safeItems}</p><p>{$safeNotes}</p><p>Please update the rejected items and submit again from the app.</p>";
-    $text = "Hello {$name},\n\nYour PhotoConnect verification documents were rejected.\nRejected: {$items}\n\n" . ($notes !== '' ? $notes : 'Please upload a clearer or correct document and submit verification again.') . "\n\nPlease update the rejected items and submit again from the app.";
-    pc_send_email($email, 'PhotoConnect verification documents rejected', $html, $text);
+    $safeNotes = htmlspecialchars($message, ENT_QUOTES, 'UTF-8');
+    $htmlBody = "<p style=\"margin:0 0 14px;\">Hello {$safeName},</p>"
+        . "<p style=\"margin:0 0 14px;\">Your Taker Connect verification documents were rejected.</p>"
+        . "<p style=\"margin:0 0 14px;\"><strong>Rejected:</strong> {$safeItems}</p>"
+        . "<p style=\"margin:0 0 14px;\">{$safeNotes}</p>"
+        . "<p style=\"margin:0;\">Please update the rejected items and submit again from the app.</p>";
+    $html = function_exists('pc_email_template')
+        ? pc_email_template('Verification documents rejected', $htmlBody, ['preheader' => 'Your Taker Connect verification needs an update.'])
+        : $htmlBody;
+    $text = "Hello {$name},\n\nYour Taker Connect verification documents were rejected.\nRejected: {$items}\n\n{$message}\n\nPlease update the rejected items and submit again from the app.";
+    pc_send_email($email, 'Taker Connect verification documents rejected', $html, $text);
 }
 
 try {
@@ -106,6 +114,7 @@ try {
         if ($aadhaar === null && $portfolio === null && $social === null && $notes === '') {
             respond(false, 'Nothing to review', [], 422);
         }
+        $previousTrust = pc_taker_trust_summary($db, $targetId);
 
         $oldStmt = $db->prepare('SELECT aadhaar_front_url FROM taker_verifications WHERE taker_id=? LIMIT 1');
         $oldStmt->execute([$targetId]);
@@ -147,8 +156,9 @@ try {
             ),
             $notes
         );
+        $takerTrust = pc_maybe_send_taker_verification_approval($db, $targetId, (string)($previousTrust['stage'] ?? 'unverified'));
         respond(true, 'Taker verification reviewed', [
-            'taker_trust' => pc_taker_trust_summary($db, $targetId),
+            'taker_trust' => $takerTrust,
         ]);
     }
 
@@ -157,6 +167,7 @@ try {
     if ($business === null && $ownerAadhaar === null && $notes === '') {
         respond(false, 'Nothing to review', [], 422);
     }
+    $previousTrust = pc_studio_trust_summary($db, $targetId);
 
     $oldStmt = $db->prepare(
         'SELECT gst_certificate_url, shop_license_url, signboard_url, owner_aadhaar_url
@@ -209,8 +220,9 @@ try {
         ),
         $notes
     );
+    $studioTrust = pc_maybe_send_studio_verification_approval($db, $targetId, (string)($previousTrust['stage'] ?? 'unverified'));
     respond(true, 'Studio verification reviewed', [
-        'studio_trust' => pc_studio_trust_summary($db, $targetId),
+        'studio_trust' => $studioTrust,
     ]);
 } catch (PDOException $e) {
     respond(false, $e->getMessage(), [], 500);

@@ -243,6 +243,19 @@
                     android:textAllCaps="false" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnReport"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/report"
+                    android:textAllCaps="false"
+                    app:icon="@drawable/ic_report"
+                    app:iconGravity="textStart"
+                    app:iconPadding="4dp"
+                    app:iconTint="?attr/colorError"
+                    android:textColor="?attr/colorError" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnDelete"
                     style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"

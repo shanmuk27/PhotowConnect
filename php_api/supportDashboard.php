@@ -1,11 +1,22 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/trustHelpers.php';
+require_once __DIR__ . '/cleanupUploadHelpers.php';
 require_once __DIR__ . '/searchInsightsHelpers.php';
 
 // Override the default config.php JSON header
 header('Content-Type: text/html; charset=utf-8');
 
+if (!headers_sent()) {
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'httponly' => true,
+        'samesite' => 'Lax',
+        'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https',
+    ]);
+}
 session_start();
 
 $STATUSES = ['not_submitted', 'pending', 'approved', 'rejected'];
@@ -294,7 +305,7 @@ function dash_download_document(PDO $db): void {
         echo 'Verification document not found';
         exit;
     }
-    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($absolutePath) ?: 'application/octet-stream';
+    $mime = pc_detect_stored_verification_mime_type($absolutePath);
     $safeName = preg_replace('/[^a-zA-Z0-9_.-]/', '_', $documentType) . '.' . pathinfo($absolutePath, PATHINFO_EXTENSION);
     header_remove('Content-Type');
     header('Content-Type: ' . $mime);
@@ -349,6 +360,7 @@ function dash_save_verification(PDO $db, array $statuses): void {
         if (empty($oldTakerDocs)) {
             throw new RuntimeException('Taker was not found.');
         }
+        $previousTrust = pc_taker_trust_summary($db, $targetId);
         dash_assert_approval_ready(
             dash_taker_requirements($oldTakerDocs),
             ['aadhaar_status' => $aadhaarStatus, 'portfolio_status' => $portfolioStatus, 'social_status' => $socialStatus],
@@ -381,6 +393,7 @@ function dash_save_verification(PDO $db, array $statuses): void {
             ),
             $notes ?? ''
         );
+        pc_maybe_send_taker_verification_approval($db, $targetId, (string)($previousTrust['stage'] ?? 'unverified'));
         pc_audit_log('admin_verification_update', null, 'admin', 'taker', $targetId, [
             'aadhaar_status' => $aadhaarStatus,
             'portfolio_status' => $portfolioStatus,
@@ -414,6 +427,7 @@ function dash_save_verification(PDO $db, array $statuses): void {
     if (empty($oldStudioDocs)) {
         throw new RuntimeException('Studio was not found.');
     }
+    $previousTrust = pc_studio_trust_summary($db, $targetId);
     dash_assert_approval_ready(
         dash_studio_requirements($oldStudioDocs),
         ['business_status' => $businessStatus, 'owner_aadhaar_status' => $ownerAadhaarStatus],
@@ -455,6 +469,7 @@ function dash_save_verification(PDO $db, array $statuses): void {
         ),
         $notes ?? ''
     );
+    pc_maybe_send_studio_verification_approval($db, $targetId, (string)($previousTrust['stage'] ?? 'unverified'));
     pc_audit_log('admin_verification_update', null, 'admin', 'studio', $targetId, [
         'business_status' => $businessStatus,
         'owner_aadhaar_status' => $ownerAadhaarStatus,
@@ -492,11 +507,308 @@ function dash_send_verification_rejection_email(PDO $db, string $targetRole, int
     $row = $stmt->fetch();
     $email = trim((string)($row['email'] ?? ''));
     if ($email === '') return;
-    $name = trim((string)($row['name'] ?? 'PhotoConnect user')) ?: 'PhotoConnect user';
+    $name = trim((string)($row['name'] ?? 'Taker Connect user')) ?: 'Taker Connect user';
     $message = $notes !== '' ? $notes : 'Please upload a clearer or correct document and submit verification again.';
-    $html = '<p>Hello ' . dash_e($name) . ',</p><p>Your PhotoConnect verification documents were rejected.</p><p><strong>Rejected:</strong> ' . dash_e($items) . '</p><p>' . dash_e($message) . '</p><p>Please update the rejected items and submit again from the app.</p>';
-    $text = "Hello {$name},\n\nYour PhotoConnect verification documents were rejected.\nRejected: {$items}\n\n{$message}\n\nPlease update the rejected items and submit again from the app.";
-    pc_send_email($email, 'PhotoConnect verification documents rejected', $html, $text);
+    $htmlBody = '<p style="margin:0 0 14px;">Hello ' . dash_e($name) . ',</p>'
+        . '<p style="margin:0 0 14px;">Your Taker Connect verification documents were rejected.</p>'
+        . '<p style="margin:0 0 14px;"><strong>Rejected:</strong> ' . dash_e($items) . '</p>'
+        . '<p style="margin:0 0 14px;">' . dash_e($message) . '</p>'
+        . '<p style="margin:0;">Please update the rejected items and submit again from the app.</p>';
+    $html = function_exists('pc_email_template')
+        ? pc_email_template('Verification documents rejected', $htmlBody, ['preheader' => 'Your Taker Connect verification needs an update.'])
+        : $htmlBody;
+    $text = "Hello {$name},\n\nYour Taker Connect verification documents were rejected.\nRejected: {$items}\n\n{$message}\n\nPlease update the rejected items and submit again from the app.";
+    pc_send_email($email, 'Taker Connect verification documents rejected', $html, $text);
+}
+
+function dash_effective_email_provider(): string {
+    if (function_exists('pc_effective_email_provider')) return pc_effective_email_provider();
+    if (EMAIL_PROVIDER === 'resend') return 'resend';
+    if (EMAIL_PROVIDER === 'smtp' && RESEND_API_KEY === '') return 'smtp';
+    if (EMAIL_PROVIDER === 'auto' && RESEND_API_KEY !== '') return 'resend';
+    if (EMAIL_PROVIDER === 'auto' && SMTP_USERNAME !== '' && SMTP_PASSWORD !== '') return 'smtp';
+    return 'mail';
+}
+
+function dash_email_status(): array {
+    $provider = dash_effective_email_provider();
+    $resendKey = function_exists('pc_effective_resend_api_key') ? pc_effective_resend_api_key() : RESEND_API_KEY;
+    $senderEmail = function_exists('pc_effective_email_setting') ? pc_effective_email_setting('EMAIL_FROM_EMAIL', EMAIL_FROM_EMAIL) : EMAIL_FROM_EMAIL;
+    $replyTo = function_exists('pc_effective_email_setting') ? pc_effective_email_setting('EMAIL_REPLY_TO', EMAIL_REPLY_TO) : EMAIL_REPLY_TO;
+    $curlEnabled = function_exists('curl_init');
+    $resendReady = $resendKey !== '' && $curlEnabled;
+    $smtpReady = SMTP_USERNAME !== '' && SMTP_PASSWORD !== '';
+    $ready = $resendReady;
+
+    return [
+        'configured_provider' => EMAIL_PROVIDER,
+        'effective_provider' => $provider,
+        'ready' => $ready,
+        'status_class' => $ready ? 'good' : 'bad',
+        'status_label' => $ready ? 'Ready' : 'Needs setup',
+        'resend_api_key_set' => $resendKey !== '',
+        'curl_enabled' => $curlEnabled,
+        'smtp_credentials_set' => $smtpReady,
+        'sender_configured' => trim((string)$senderEmail) !== '',
+        'reply_to_configured' => trim((string)$replyTo) !== '',
+        'config_file_loaded' => function_exists('pc_loaded_env_files') && count(pc_loaded_env_files()) > 0,
+        'source_checks' => dash_email_source_checks(),
+    ];
+}
+
+function dash_env_file_has_key(string $path, string $key): bool {
+    if ($path === '' || !is_file($path) || !is_readable($path)) {
+        return false;
+    }
+    $lines = @file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    if (!is_array($lines)) {
+        return false;
+    }
+    foreach ($lines as $line) {
+        $line = trim((string)$line);
+        if ($line === '' || $line[0] === '#' || !str_contains($line, '=')) {
+            continue;
+        }
+        [$lineKey, $value] = array_map('trim', explode('=', $line, 2));
+        if ($lineKey !== $key) {
+            continue;
+        }
+        if (
+            (str_starts_with($value, '"') && str_ends_with($value, '"')) ||
+            (str_starts_with($value, "'") && str_ends_with($value, "'"))
+        ) {
+            $value = substr($value, 1, -1);
+        }
+        return trim($value) !== '';
+    }
+    return false;
+}
+
+function dash_email_source_checks(): array {
+    return [
+        'Effective config' => (function_exists('pc_effective_resend_api_key') ? pc_effective_resend_api_key() : RESEND_API_KEY) !== '',
+        'API env' => dash_env_file_has_key(PC_PRIVATE_ENV_FILE, 'RESEND_API_KEY'),
+    ];
+}
+
+function dash_email_audience_labels(): array {
+    return [
+        'all' => 'All users',
+        'takers' => 'All creators',
+        'clients' => 'All clients',
+    ];
+}
+
+function dash_email_templates(): array {
+    return [
+        'verification_reminder' => [
+            'label' => 'Verification reminder',
+            'subject' => 'Your Taker Connect account update',
+            'message' => "Hi there,\n\nYour account setup needs a few details before everything is ready. Please open the app and check the pending items on your profile.\n\nAfter you update those details, our team can continue with the account review.",
+        ],
+        'profile_update' => [
+            'label' => 'Profile update request',
+            'subject' => 'Your Taker Connect profile',
+            'message' => "Hi there,\n\nPlease open the app and check that your name, contact details, location, portfolio, and service details are current.\n\nKeeping your profile up to date helps clients understand your work.",
+        ],
+        'booking_notice' => [
+            'label' => 'Booking notice',
+            'subject' => 'Your booking update',
+            'message' => "Hi there,\n\nPlease open the app and check your booking details for the latest status.\n\nIf you need help, reply to this email and our support team will help.",
+        ],
+        'service_announcement' => [
+            'label' => 'Service announcement',
+            'subject' => 'Taker Connect service update',
+            'message' => "Hi there,\n\nWe have an important update from Taker Connect.\n\nPlease open the app to review your latest account, booking, or profile details.",
+        ],
+    ];
+}
+
+function dash_email_audience_where(string $audience): string {
+    return match ($audience) {
+        'takers' => ' AND EXISTS (SELECT 1 FROM takers t WHERE t.user_id = u.id AND COALESCE(t.is_active, 1) = 1)',
+        'clients' => ' AND EXISTS (SELECT 1 FROM clients c WHERE c.user_id = u.id AND COALESCE(c.is_active, 1) = 1)',
+        default => '',
+    };
+}
+
+function dash_email_recipients(PDO $db, string $audience): array {
+    $audience = array_key_exists($audience, dash_email_audience_labels()) ? $audience : 'all';
+    $blockJoin = tableExists($db, 'admin_user_blocks') ? 'LEFT JOIN admin_user_blocks b ON b.user_id = u.id' : '';
+    $blockWhere = tableExists($db, 'admin_user_blocks') ? ' AND b.user_id IS NULL' : '';
+    $where = "WHERE TRIM(COALESCE(u.email, '')) != ''" . $blockWhere . dash_email_audience_where($audience);
+    $sql = "
+        SELECT
+            LOWER(TRIM(u.email)) AS email,
+            COALESCE(
+                NULLIF(MAX(t.full_name), ''),
+                NULLIF(MAX(c.name), ''),
+                'Taker Connect user'
+            ) AS name
+        FROM users u
+        LEFT JOIN takers t ON t.user_id = u.id
+        LEFT JOIN clients c ON c.user_id = u.id
+        {$blockJoin}
+        {$where}
+        GROUP BY LOWER(TRIM(u.email))
+        ORDER BY email
+    ";
+    $rows = $db->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    return array_values(array_filter($rows, static fn($row) => filter_var((string)($row['email'] ?? ''), FILTER_VALIDATE_EMAIL)));
+}
+
+function dash_email_recipient_counts(PDO $db): array {
+    $counts = [];
+    foreach (dash_email_audience_labels() as $audience => $label) {
+        $counts[$audience] = count(dash_email_recipients($db, $audience));
+    }
+    return $counts;
+}
+
+function dash_text_to_email_html(string $title, string $message, array $options = []): string {
+    if (function_exists('pc_text_email_template')) {
+        return pc_text_email_template($title, $message, array_merge(['preheader' => $title], $options));
+    }
+    return '<div style="font-family:Arial,sans-serif;line-height:1.55;color:#151515">'
+        . '<h2 style="margin:0 0 12px">' . dash_e($title) . '</h2>'
+        . '<div>' . nl2br(dash_e($message)) . '</div>'
+        . '<p style="margin-top:24px">' . ($options['footer'] ?? 'Best regards,<br>Taker Connect Team') . '</p>'
+        . '</div>';
+}
+
+function dash_broadcast_email_footer(): string {
+    return 'Best regards,<br>Taker Connect Team'
+        . '<br><br><span style="font-size:12px;color:#60736b;">You are receiving this email because you have a Taker Connect account. Reply to this email if you need support or want to stop receiving admin broadcasts.</span>';
+}
+
+function dash_broadcast_email_text(string $message): string {
+    return $message
+        . "\n\nYou are receiving this email because you have a Taker Connect account."
+        . "\nReply to this email if you need support or want to stop receiving admin broadcasts.";
+}
+
+function dash_broadcast_email_headers(): array {
+    $headers = [
+        'X-Auto-Response-Suppress' => 'All',
+    ];
+    $replyTo = trim((string)EMAIL_REPLY_TO);
+    if (filter_var($replyTo, FILTER_VALIDATE_EMAIL)) {
+        $headers['List-Unsubscribe'] = '<mailto:' . $replyTo . '?subject=Unsubscribe>';
+    }
+    return $headers;
+}
+
+function dash_send_single_email_from_dashboard(): string {
+    dash_check_csrf();
+    $toEmail = trim((string)($_POST['email_to'] ?? ''));
+    $subject = trim((string)($_POST['email_subject'] ?? ''));
+    $message = trim((string)($_POST['email_message'] ?? ''));
+    $confirm = trim((string)($_POST['email_confirm'] ?? ''));
+    if ($toEmail === '' || !filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+        throw new RuntimeException('Enter a valid recipient email address.');
+    }
+    if ($subject === '' || (function_exists('mb_strlen') ? mb_strlen($subject) : strlen($subject)) > 150) {
+        throw new RuntimeException('Enter a subject up to 150 characters.');
+    }
+    if ($message === '' || (function_exists('mb_strlen') ? mb_strlen($message) : strlen($message)) > 5000) {
+        throw new RuntimeException('Enter a message up to 5000 characters.');
+    }
+    if ($confirm !== 'SEND') {
+        throw new RuntimeException('Type SEND to confirm the email.');
+    }
+
+    $status = dash_email_status();
+    if (!$status['ready']) {
+        throw new RuntimeException('Email provider is not ready. Confirm RESEND_API_KEY is set and PHP cURL is enabled.');
+    }
+
+    $html = dash_text_to_email_html($subject, $message);
+    $text = $message;
+
+    if (!pc_send_email($toEmail, $subject, $html, $text)) {
+        throw new RuntimeException('Email could not be sent. Check runtime_error.log for provider details.');
+    }
+
+    pc_audit_log('admin_email_sent', null, 'admin', 'email', $toEmail, [
+        'provider' => $status['effective_provider'],
+        'subject_length' => strlen($subject),
+    ]);
+    return $toEmail;
+}
+
+function dash_send_bulk_email_from_dashboard(PDO $db): array {
+    dash_check_csrf();
+    $status = dash_email_status();
+    if (!$status['ready']) {
+        throw new RuntimeException('Email provider is not ready. Confirm RESEND_API_KEY is set and PHP cURL is enabled.');
+    }
+
+    $audience = (string)($_POST['bulk_email_audience'] ?? 'all');
+    $labels = dash_email_audience_labels();
+    if (!array_key_exists($audience, $labels)) {
+        throw new RuntimeException('Choose a valid audience.');
+    }
+    $subject = trim((string)($_POST['bulk_email_subject'] ?? ''));
+    $message = trim((string)($_POST['bulk_email_message'] ?? ''));
+    $confirm = trim((string)($_POST['bulk_email_confirm'] ?? ''));
+    if ($subject === '' || (function_exists('mb_strlen') ? mb_strlen($subject) : strlen($subject)) > 150) {
+        throw new RuntimeException('Enter a subject up to 150 characters.');
+    }
+    if ($message === '' || (function_exists('mb_strlen') ? mb_strlen($message) : strlen($message)) > 5000) {
+        throw new RuntimeException('Enter a message up to 5000 characters.');
+    }
+    if ($confirm !== 'SEND') {
+        throw new RuntimeException('Type SEND to confirm the bulk email.');
+    }
+
+    $recipients = dash_email_recipients($db, $audience);
+    if (empty($recipients)) {
+        throw new RuntimeException('No recipients found for that audience.');
+    }
+
+    $sent = 0;
+    $failed = 0;
+    $recipientResults = [];
+    $html = dash_text_to_email_html($subject, $message, ['footer' => dash_broadcast_email_footer()]);
+    $text = dash_broadcast_email_text($message);
+    $headers = dash_broadcast_email_headers();
+    foreach ($recipients as $recipient) {
+        $email = (string)$recipient['email'];
+        $name = trim((string)($recipient['name'] ?? ''));
+        if (pc_send_email($email, $subject, $html, $text, ['headers' => $headers])) {
+            $sent++;
+            $recipientResults[] = [
+                'email' => $email,
+                'name' => $name,
+                'status' => 'sent',
+                'message' => 'Sent',
+            ];
+        } else {
+            $failed++;
+            $recipientResults[] = [
+                'email' => $email,
+                'name' => $name,
+                'status' => 'failed',
+                'message' => 'Provider rejected or transport failed',
+            ];
+        }
+    }
+
+    pc_audit_log('admin_bulk_email_sent', null, 'admin', 'email_audience', $audience, [
+        'audience' => $audience,
+        'recipient_count' => count($recipients),
+        'sent' => $sent,
+        'failed' => $failed,
+        'subject_length' => strlen($subject),
+    ]);
+
+    return [
+        'total' => count($recipients),
+        'sent' => $sent,
+        'failed' => $failed,
+        'audience' => $labels[$audience],
+        'recipients' => $recipientResults,
+    ];
 }
 
 function dash_counts(PDO $db): array {
@@ -582,6 +894,55 @@ function dash_scalar(PDO $db, string $sql, array $params = [], int $default = 0)
     } catch (Throwable $e) {
         return $default;
     }
+}
+
+function dash_fetch_reported_accounts(PDO $db, int $threshold = 2): array {
+    if (!tableExists($db, 'user_reports')) {
+        return [];
+    }
+    $threshold = max(2, $threshold);
+    $sql = "
+        SELECT * FROM (
+            SELECT
+                'taker' AS target_role,
+                r.target_id,
+                COUNT(*) AS report_count,
+                MAX(r.created_at) AS last_report_at,
+                COALESCE(NULLIF(t.full_name, ''), CONCAT('Taker #', r.target_id)) AS target_name,
+                COALESCE(NULLIF(u.email, ''), NULLIF(t.email, '')) AS target_email,
+                COALESCE(NULLIF(u.phone, ''), NULLIF(t.phone, '')) AS target_phone,
+                GROUP_CONCAT(CONCAT('#', r.id, ' ', r.reason) ORDER BY r.created_at DESC SEPARATOR '\n') AS recent_reasons
+            FROM user_reports r
+            JOIN takers t ON t.id=r.target_id
+            LEFT JOIN users u ON u.id=t.user_id
+            WHERE r.target_role='taker' AND r.status IN ('open','reviewing')
+            GROUP BY r.target_id, target_name, target_email, target_phone
+            HAVING COUNT(*) >= :threshold_taker
+
+            UNION ALL
+
+            SELECT
+                'client' AS target_role,
+                r.target_id,
+                COUNT(*) AS report_count,
+                MAX(r.created_at) AS last_report_at,
+                COALESCE(NULLIF(c.name, ''), CONCAT('Client #', r.target_id)) AS target_name,
+                COALESCE(NULLIF(u.email, ''), NULLIF(c.email, '')) AS target_email,
+                COALESCE(NULLIF(u.phone, ''), NULLIF(c.phone, '')) AS target_phone,
+                GROUP_CONCAT(CONCAT('#', r.id, ' ', r.reason) ORDER BY r.created_at DESC SEPARATOR '\n') AS recent_reasons
+            FROM user_reports r
+            JOIN clients c ON c.id=r.target_id
+            LEFT JOIN users u ON u.id=c.user_id
+            WHERE r.target_role='client' AND r.status IN ('open','reviewing')
+            GROUP BY r.target_id, target_name, target_email, target_phone
+            HAVING COUNT(*) >= :threshold_client
+        ) reported
+        ORDER BY report_count DESC, last_report_at DESC
+        LIMIT 100
+    ";
+    $stmt = $db->prepare($sql);
+    $stmt->execute(['threshold_taker' => $threshold, 'threshold_client' => $threshold]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
 function dash_feature_row(PDO $db, string $label, string $table, ?string $dateColumn = 'created_at', string $where = '1=1'): array {
@@ -872,6 +1233,28 @@ function dash_profile_pills(string $profiles, string $role, string $csrf): strin
     return implode(' ', $html);
 }
 
+function dash_run_orphan_cleanup_from_dashboard(PDO $db): array {
+    dash_check_csrf();
+    $action = strtolower(trim((string)($_POST['orphan_cleanup_action'] ?? '')));
+    if (!in_array($action, ['scan', 'delete'], true)) {
+        throw new RuntimeException('Invalid cleanup action.');
+    }
+
+    $execute = $action === 'delete';
+    if ($execute && strtoupper(trim((string)($_POST['cleanup_confirm'] ?? ''))) !== 'DELETE') {
+        throw new RuntimeException('Type DELETE to remove orphan upload files.');
+    }
+
+    $result = pc_run_orphan_upload_cleanup($db, $execute);
+    pc_audit_log('admin_orphan_upload_cleanup', null, 'admin', 'storage', 0, [
+        'execute' => $execute,
+        'orphan_files_found' => $result['orphan_files_found'] ?? 0,
+        'files_deleted' => $result['files_deleted'] ?? 0,
+        'empty_directories_deleted' => $result['empty_directories_deleted'] ?? 0,
+    ]);
+    return $result;
+}
+
 function dash_handle_admin_user_action(PDO $db): void {
     dash_check_csrf();
     dash_ensure_admin_schema($db);
@@ -999,16 +1382,25 @@ function dash_fetch_studios(PDO $db, string $status, int $limit): array {
 }
 
 if (isset($_POST['password'])) {
-    $configuredAdminKey = trim((string)ADMIN_API_KEY);
-    if ($configuredAdminKey === '') {
-        $error = "ADMIN_API_KEY is not configured.";
-    } elseif (function_exists('pc_is_weak_admin_key') && pc_is_weak_admin_key($configuredAdminKey)) {
-        $error = "ADMIN_API_KEY is too weak. Set a private key with at least 24 characters in .env.";
-    } elseif (hash_equals($configuredAdminKey, (string)$_POST['password'])) {
-        $_SESSION['authenticated'] = true;
-        dash_csrf();
+    $csrfOk = ($_POST['csrf'] ?? '') !== ''
+        && !empty($_SESSION['dashboard_csrf'])
+        && hash_equals((string)$_SESSION['dashboard_csrf'], (string)$_POST['csrf']);
+    if (!$csrfOk) {
+        $error = "Session expired. Refresh and try again.";
     } else {
-        $error = "Invalid password!";
+        rateLimit('admin-login-ip:' . clientIpIdentifier(), 'admin-login', 5, 900);
+        $configuredAdminKey = trim((string)ADMIN_API_KEY);
+        if ($configuredAdminKey === '') {
+            $error = "ADMIN_API_KEY is not configured.";
+        } elseif (function_exists('pc_is_weak_admin_key') && pc_is_weak_admin_key($configuredAdminKey)) {
+            $error = "ADMIN_API_KEY is too weak. Set a private key with at least 24 characters in " . PC_PRIVATE_ENV_FILE . ".";
+        } elseif (hash_equals($configuredAdminKey, (string)$_POST['password'])) {
+            session_regenerate_id(true);
+            $_SESSION['authenticated'] = true;
+            dash_csrf();
+        } else {
+            $error = "Invalid password!";
+        }
     }
 }
 
@@ -1020,7 +1412,7 @@ if (isset($_GET['logout'])) {
 
 $isAuthenticated = isset($_SESSION['authenticated']) && $_SESSION['authenticated'] === true;
 $activeViewRaw = (string)($_GET['view'] ?? 'support');
-$activeView = in_array($activeViewRaw, ['support', 'verification', 'search', 'usage', 'users', 'storage'], true) ? $activeViewRaw : 'support';
+$activeView = in_array($activeViewRaw, ['support', 'verification', 'search', 'usage', 'reports', 'users', 'storage', 'email'], true) ? $activeViewRaw : 'support';
 $verificationType = strtolower(trim((string)($_GET['type'] ?? 'all')));
 $verificationStatus = strtolower(trim((string)($_GET['status'] ?? 'pending')));
 $verificationLimit = min(100, max(10, (int)($_GET['limit'] ?? 50)));
@@ -1068,6 +1460,71 @@ if ($isAuthenticated) {
         }
     }
 
+    if (isset($_POST['email_send_action'])) {
+        try {
+            $sentTo = dash_send_single_email_from_dashboard();
+            $_SESSION['dashboard_flash'] = ['type' => 'success', 'message' => 'Email sent to ' . $sentTo . '.'];
+            header('Location: supportDashboard.php?view=email');
+            exit;
+        } catch (Throwable $e) {
+            $_SESSION['dashboard_flash'] = ['type' => 'error', 'message' => $e->getMessage()];
+            header('Location: supportDashboard.php?view=email');
+            exit;
+        }
+    }
+
+    if (isset($_POST['bulk_email_action'])) {
+        try {
+            $db = getDB();
+            dash_ensure_admin_schema($db);
+            $result = dash_send_bulk_email_from_dashboard($db);
+            $_SESSION['dashboard_flash'] = [
+                'type' => $result['failed'] > 0 ? 'error' : 'success',
+                'message' => 'Broadcast completed for ' . $result['total'] . ' ' . $result['audience'] . ' recipient(s): '
+                    . $result['sent'] . ' sent, ' . $result['failed'] . ' failed.',
+                'details' => [
+                    'kind' => 'broadcast_recipients',
+                    'recipients' => $result['recipients'],
+                ],
+            ];
+            header('Location: supportDashboard.php?view=email');
+            exit;
+        } catch (Throwable $e) {
+            $_SESSION['dashboard_flash'] = ['type' => 'error', 'message' => $e->getMessage()];
+            header('Location: supportDashboard.php?view=email');
+            exit;
+        }
+    }
+
+    if (isset($_POST['orphan_cleanup_action'])) {
+        try {
+            $db = getDB();
+            $result = dash_run_orphan_cleanup_from_dashboard($db);
+            $executed = !empty($result['execute']);
+            $_SESSION['dashboard_flash'] = [
+                'type' => 'success',
+                'message' => $executed
+                    ? 'Cleanup finished: deleted ' . (int)($result['files_deleted'] ?? 0) . ' orphan file(s) and ' . (int)($result['empty_directories_deleted'] ?? 0) . ' empty folder(s).'
+                    : 'Cleanup scan finished: found ' . (int)($result['orphan_files_found'] ?? 0) . ' orphan file(s).',
+                'details' => [
+                    'kind' => 'orphan_cleanup',
+                    'execute' => $executed,
+                    'orphan_files_found' => (int)($result['orphan_files_found'] ?? 0),
+                    'files_deleted' => (int)($result['files_deleted'] ?? 0),
+                    'empty_directories_deleted' => (int)($result['empty_directories_deleted'] ?? 0),
+                    'files' => $executed ? ($result['deleted_files'] ?? []) : ($result['orphan_files'] ?? []),
+                    'truncated' => !empty($result['truncated']),
+                ],
+            ];
+            header('Location: supportDashboard.php?view=storage');
+            exit;
+        } catch (Throwable $e) {
+            $_SESSION['dashboard_flash'] = ['type' => 'error', 'message' => $e->getMessage()];
+            header('Location: supportDashboard.php?view=storage');
+            exit;
+        }
+    }
+
     if (isset($_POST['delete_ticket_id'])) {
         try {
             dash_check_csrf();
@@ -1096,13 +1553,17 @@ if ($isAuthenticated) {
     $searchAnalytics = ['summary' => [], 'top' => [], 'no_results' => [], 'alerts' => 0];
     $adminOverview = [];
     $featureUsage = [];
+    $reportedAccounts = [];
     $adminUsers = [];
     $locationBreakdown = [];
     $storageStats = [];
     $takers = [];
     $studios = [];
+    $emailStatus = dash_email_status();
+    $emailRecipientCounts = ['all' => 0, 'takers' => 0, 'clients' => 0];
     try {
         $db = getDB();
+        dash_ensure_admin_schema($db);
         $stmt = $db->query("SELECT * FROM help_tickets ORDER BY created_at DESC");
         $tickets = $stmt->fetchAll(PDO::FETCH_ASSOC);
         ensureTrustSchema($db);
@@ -1111,6 +1572,7 @@ if ($isAuthenticated) {
         $adminOverview = dash_admin_overview($db);
         $featureUsage = dash_feature_usage($db);
         $locationBreakdown = dash_location_breakdown($db);
+        $reportedAccounts = dash_fetch_reported_accounts($db, 2);
         if ($activeView === 'users') {
             $adminUsers = dash_fetch_admin_users($db, $adminUserQuery, $adminUserFilter, 100);
         }
@@ -1122,6 +1584,9 @@ if ($isAuthenticated) {
         }
         if ($verificationType === 'all' || $verificationType === 'studio') {
             $studios = dash_fetch_studios($db, $verificationStatus, $verificationLimit);
+        }
+        if ($activeView === 'email') {
+            $emailRecipientCounts = dash_email_recipient_counts($db);
         }
     } catch (PDOException $e) {
         $dbError = "Database error: " . $e->getMessage();
@@ -1262,6 +1727,11 @@ unset($_SESSION['dashboard_flash']);
         .message-card { padding: 16px; border-radius: 8px; margin-bottom: 24px; font-size: 14px; font-weight: 500; }
         .message-card.error { background: var(--danger-bg); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.2); }
         .message-card.success { background: var(--success-bg); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.2); }
+        .flash-detail-table { margin-top: 14px; overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-card); }
+        .flash-detail-table table { width: 100%; border-collapse: collapse; min-width: 640px; }
+        .flash-detail-table th, .flash-detail-table td { padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); text-align: left; color: var(--text-main); font-size: 13px; }
+        .flash-detail-table th { color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+        .flash-detail-table tr:last-child td { border-bottom: none; }
         .empty-state { text-align: center; padding: 60px 24px; border: 1px dashed var(--border-subtle); border-radius: 12px; color: var(--text-muted); }
 
         /* Stats Grid */
@@ -1359,6 +1829,7 @@ unset($_SESSION['dashboard_flash']);
         .textarea-styled:focus { border-color: var(--accent-primary); }
 
         .chart-wrap { height: 320px; width: 100%; position: relative; margin-top: 24px; }
+        .email-tools-grid { display:grid; grid-template-columns:minmax(280px, 0.9fr) minmax(320px, 1.1fr); gap:24px; align-items:start; }
 
         @media (max-width: 768px) {
             .sidebar { transform: translateX(-100%); transition: transform 0.3s; }
@@ -1366,6 +1837,7 @@ unset($_SESSION['dashboard_flash']);
             .main-content { margin-left: 0; padding: 20px; }
             .verif-body { grid-template-columns: 1fr; }
             .verif-docs { border-right: none; border-bottom: 1px solid var(--border-subtle); }
+            .email-tools-grid { grid-template-columns: 1fr; }
         }
     </style>
 </head>
@@ -1378,6 +1850,7 @@ unset($_SESSION['dashboard_flash']);
                 <div class="error message-card"><?php echo htmlspecialchars($error); ?></div>
             <?php endif; ?>
             <form method="POST">
+                <input type="hidden" name="csrf" value="<?php echo dash_csrf(); ?>">
                 <div class="input-group">
                     <label>Master Password</label>
                     <input type="password" name="password" required autofocus>
@@ -1398,8 +1871,10 @@ unset($_SESSION['dashboard_flash']);
                 <a class="nav-link <?php echo $activeView === 'verification' ? 'active' : ''; ?>" href="?view=verification">ID Verifications</a>
                 <a class="nav-link <?php echo $activeView === 'search' ? 'active' : ''; ?>" href="?view=search">Search Insights</a>
                 <a class="nav-link <?php echo $activeView === 'usage' ? 'active' : ''; ?>" href="?view=usage">System Usage</a>
+                <a class="nav-link <?php echo $activeView === 'reports' ? 'active' : ''; ?>" href="?view=reports">Reports</a>
                 <a class="nav-link <?php echo $activeView === 'users' ? 'active' : ''; ?>" href="?view=users">User Management</a>
                 <a class="nav-link <?php echo $activeView === 'storage' ? 'active' : ''; ?>" href="?view=storage">System Storage</a>
+                <a class="nav-link <?php echo $activeView === 'email' ? 'active' : ''; ?>" href="?view=email">Email Center</a>
             </nav>
             <div class="sidebar-footer">
                 <button class="btn btn-outline" id="themeToggle" style="flex:1;">Theme 🌓</button>
@@ -1424,7 +1899,78 @@ unset($_SESSION['dashboard_flash']);
                 <div class="message-card error"><?php echo dash_e($dbError); ?></div>
             <?php endif; ?>
             <?php if (is_array($flash)): ?>
-                <div class="message-card <?php echo dash_e($flash['type'] ?? ''); ?>"><?php echo dash_e($flash['message'] ?? ''); ?></div>
+                <div class="message-card <?php echo dash_e($flash['type'] ?? ''); ?>">
+                    <div><?php echo dash_e($flash['message'] ?? ''); ?></div>
+                    <?php
+                        $flashDetails = is_array($flash['details'] ?? null) ? $flash['details'] : [];
+                        $flashRecipients = is_array($flashDetails['recipients'] ?? null) ? $flashDetails['recipients'] : [];
+                    ?>
+                    <?php if (($flashDetails['kind'] ?? '') === 'broadcast_recipients' && !empty($flashRecipients)): ?>
+                        <div class="flash-detail-table">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Recipient</th>
+                                        <th>Name</th>
+                                        <th>Status</th>
+                                        <th>Details</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($flashRecipients as $recipient): ?>
+                                        <?php $recipientStatus = (string)($recipient['status'] ?? 'failed'); ?>
+                                        <tr>
+                                            <td><?php echo dash_e((string)($recipient['email'] ?? '')); ?></td>
+                                            <td><?php echo dash_e((string)($recipient['name'] ?? '')); ?></td>
+                                            <td><span class="badge <?php echo $recipientStatus === 'sent' ? 'good' : 'bad'; ?>"><?php echo dash_e(ucfirst($recipientStatus)); ?></span></td>
+                                            <td><?php echo dash_e((string)($recipient['message'] ?? '')); ?></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php endif; ?>
+                    <?php if (($flashDetails['kind'] ?? '') === 'orphan_cleanup'): ?>
+                        <?php $cleanupFiles = is_array($flashDetails['files'] ?? null) ? $flashDetails['files'] : []; ?>
+                        <div class="flash-detail-table">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Metric</th>
+                                        <th>Value</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td>Orphan files found</td><td><?php echo dash_e((int)($flashDetails['orphan_files_found'] ?? 0)); ?></td></tr>
+                                    <tr><td>Files deleted</td><td><?php echo dash_e((int)($flashDetails['files_deleted'] ?? 0)); ?></td></tr>
+                                    <tr><td>Empty folders deleted</td><td><?php echo dash_e((int)($flashDetails['empty_directories_deleted'] ?? 0)); ?></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <?php if (!empty($cleanupFiles)): ?>
+                            <div class="flash-detail-table">
+                                <table>
+                                    <thead><tr><th><?php echo !empty($flashDetails['execute']) ? 'Deleted file' : 'Orphan file'; ?></th></tr></thead>
+                                    <tbody>
+                                        <?php foreach ($cleanupFiles as $path): ?>
+                                            <tr><td><?php echo dash_e((string)$path); ?></td></tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <?php if (!empty($flashDetails['truncated'])): ?>
+                                <div style="margin-top:10px; font-size:13px;">Showing first 200 files only.</div>
+                            <?php endif; ?>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+
+            <?php if (!empty($reportedAccounts) && $activeView !== 'reports'): ?>
+                <div class="message-card warn" style="display:flex; justify-content:space-between; align-items:center;">
+                    <div><strong>Review Needed:</strong> <?php echo dash_e(count($reportedAccounts)); ?> account(s) have 2 or more open reports.</div>
+                    <a href="?view=reports" class="btn btn-outline" style="padding: 6px 12px; font-size:12px;">Open Reports</a>
+                </div>
             <?php endif; ?>
 
             <!-- View: Support Tickets -->
@@ -1583,6 +2129,70 @@ unset($_SESSION['dashboard_flash']);
                     </div>
                 </div>
 
+            <!-- View: Reports -->
+            <?php elseif ($activeView === 'reports'): ?>
+                <div class="top-bar">
+                    <div>
+                        <h2 class="page-title">Reported Accounts</h2>
+                        <div class="page-desc">Accounts appear here after 2 or more open reports from users.</div>
+                    </div>
+                </div>
+
+                <?php if (empty($reportedAccounts)): ?>
+                    <div class="empty-state">
+                        <h2>No repeated reports</h2>
+                        <p>Reports are stored, but no account has reached the admin review threshold yet.</p>
+                    </div>
+                <?php else: ?>
+                    <div class="card" style="padding:0; overflow:hidden;">
+                        <div style="overflow-x:auto;">
+                            <table class="data-grid">
+                                <thead>
+                                    <tr>
+                                        <th>Account</th>
+                                        <th>Reports</th>
+                                        <th>Contact</th>
+                                        <th>Recent Reasons</th>
+                                        <th>Last Report</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                <?php foreach ($reportedAccounts as $row): ?>
+                                    <?php
+                                        $role = (string)($row['target_role'] ?? '');
+                                        $initial = strtoupper(substr((string)($row['target_name'] ?? $role), 0, 1));
+                                        $hue = (((int)($row['target_id'] ?? 0)) * 137) % 360;
+                                        $reasons = array_slice(array_filter(explode("\n", (string)($row['recent_reasons'] ?? ''))), 0, 5);
+                                    ?>
+                                    <tr>
+                                        <td>
+                                            <div class="user-cell">
+                                                <div class="avatar" style="background-color: hsl(<?php echo $hue; ?>, 70%, 45%);"><?php echo dash_e($initial); ?></div>
+                                                <div class="user-info">
+                                                    <strong><?php echo dash_e((string)($row['target_name'] ?? 'Unknown account')); ?></strong>
+                                                    <span style="text-transform:capitalize;"><?php echo dash_e($role); ?> ID #<?php echo dash_e((int)($row['target_id'] ?? 0)); ?></span>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td><span class="badge bad"><?php echo dash_e((int)($row['report_count'] ?? 0)); ?> reports</span></td>
+                                        <td style="color:var(--text-muted); font-size:13px;">
+                                            <?php echo dash_e((string)($row['target_phone'] ?: 'No phone')); ?><br>
+                                            <?php echo dash_e((string)($row['target_email'] ?: 'No email')); ?>
+                                        </td>
+                                        <td style="color:var(--text-muted); font-size:13px; max-width:420px;">
+                                            <?php foreach ($reasons as $reason): ?>
+                                                <div style="margin-bottom:6px;"><?php echo dash_e($reason); ?></div>
+                                            <?php endforeach; ?>
+                                        </td>
+                                        <td style="color:var(--text-muted); font-size:13px;"><?php echo dash_e((string)($row['last_report_at'] ?? '-')); ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                <?php endif; ?>
+
             <!-- View: User Management -->
             <?php elseif ($activeView === 'users'): ?>
                 <div class="top-bar">
@@ -1624,7 +2234,7 @@ unset($_SESSION['dashboard_flash']);
                                     <tr>
                                         <td>
                                             <div class="user-cell">
-                                                <div class="avatar" style="background-color: hsl(<?php echo $hue; ?>, 70%, 45%);"><?php echo $initial; ?></div>
+                                                <div class="avatar" style="background-color: hsl(<?php echo $hue; ?>, 70%, 45%);"><?php echo dash_e($initial); ?></div>
                                                 <div class="user-info">
                                                     <strong><?php echo dash_e($row['email'] ?: 'No email'); ?></strong>
                                                     <span><?php echo dash_e($row['phone'] ?: 'No phone'); ?> &bull; ID #<?php echo dash_e($row['id']); ?></span>
@@ -1681,6 +2291,147 @@ unset($_SESSION['dashboard_flash']);
                     </div>
                 <?php endif; ?>
 
+            <!-- View: Email Center -->
+            <?php elseif ($activeView === 'email'): ?>
+                <?php $emailStatus = $emailStatus ?? dash_email_status(); ?>
+                <?php $emailAudienceLabels = dash_email_audience_labels(); ?>
+                <?php $emailTemplates = dash_email_templates(); ?>
+                <div class="top-bar">
+                    <div>
+                        <h2 class="page-title">Email Center</h2>
+                        <div class="page-desc">Send individual messages and audience broadcasts without exposing email secrets.</div>
+                    </div>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="card stat-card">
+                        <span class="badge <?php echo dash_e($emailStatus['status_class']); ?>" style="margin-bottom:12px; align-self:flex-start;"><?php echo dash_e($emailStatus['status_label']); ?></span>
+                        <div class="stat-value" style="font-size:28px; text-transform:capitalize;"><?php echo dash_e($emailStatus['effective_provider']); ?></div>
+                        <div class="stat-label">Active Provider</div>
+                    </div>
+                    <div class="card stat-card">
+                        <span class="badge <?php echo !empty($emailStatus['resend_api_key_set']) ? 'good' : 'bad'; ?>" style="margin-bottom:12px; align-self:flex-start;"><?php echo !empty($emailStatus['resend_api_key_set']) ? 'Set' : 'Missing'; ?></span>
+                        <div class="stat-value" style="font-size:28px;">Resend</div>
+                        <div class="stat-label">API Key</div>
+                    </div>
+                    <div class="card stat-card">
+                        <span class="badge <?php echo !empty($emailStatus['curl_enabled']) ? 'good' : 'bad'; ?>" style="margin-bottom:12px; align-self:flex-start;"><?php echo !empty($emailStatus['curl_enabled']) ? 'Enabled' : 'Missing'; ?></span>
+                        <div class="stat-value" style="font-size:28px;">cURL</div>
+                        <div class="stat-label">HTTP Transport</div>
+                    </div>
+                    <div class="card stat-card">
+                        <span class="badge <?php echo !empty($emailStatus['sender_configured']) ? 'good' : 'bad'; ?>" style="margin-bottom:12px; align-self:flex-start;"><?php echo !empty($emailStatus['sender_configured']) ? 'Configured' : 'Missing'; ?></span>
+                        <div class="stat-value" style="font-size:28px;">Sender</div>
+                        <div class="stat-label">Identity</div>
+                    </div>
+                    <div class="card stat-card">
+                        <span class="badge <?php echo !empty($emailStatus['config_file_loaded']) ? 'good' : 'bad'; ?>" style="margin-bottom:12px; align-self:flex-start;"><?php echo !empty($emailStatus['config_file_loaded']) ? 'Loaded' : 'Missing'; ?></span>
+                        <div class="stat-value" style="font-size:28px;">Config</div>
+                        <div class="stat-label">File</div>
+                    </div>
+                </div>
+
+                <div class="email-tools-grid">
+                    <div class="card">
+                        <h3 style="margin-bottom:20px; border-bottom:1px solid var(--border-subtle); padding-bottom:12px;">Delivery Settings</h3>
+                        <table style="width:100%; border-collapse:collapse; font-size:14px;">
+                            <tr style="border-bottom:1px solid var(--border-subtle);"><td style="padding:12px 0; color:var(--text-muted);">Configured mode</td><td style="padding:12px 0; text-align:right; font-weight:600;"><?php echo dash_e($emailStatus['configured_provider']); ?></td></tr>
+                            <tr style="border-bottom:1px solid var(--border-subtle);"><td style="padding:12px 0; color:var(--text-muted);">Sender identity</td><td style="padding:12px 0; text-align:right; font-weight:600;"><?php echo !empty($emailStatus['sender_configured']) ? 'Configured' : 'Missing'; ?></td></tr>
+                            <tr style="border-bottom:1px solid var(--border-subtle);"><td style="padding:12px 0; color:var(--text-muted);">Reply-To</td><td style="padding:12px 0; text-align:right; font-weight:600;"><?php echo !empty($emailStatus['reply_to_configured']) ? 'Configured' : 'Missing'; ?></td></tr>
+                            <?php foreach (($emailStatus['source_checks'] ?? []) as $sourceLabel => $sourceHasKey): ?>
+                                <tr style="border-bottom:1px solid var(--border-subtle);"><td style="padding:12px 0; color:var(--text-muted);"><?php echo dash_e((string)$sourceLabel); ?></td><td style="padding:12px 0; text-align:right; font-weight:600;"><?php echo !empty($sourceHasKey) ? 'Has key' : 'No key'; ?></td></tr>
+                            <?php endforeach; ?>
+                            <tr><td style="padding:12px 0; color:var(--text-muted);">Secrets</td><td style="padding:12px 0; text-align:right; font-weight:600;">Hidden</td></tr>
+                        </table>
+                    </div>
+
+                    <div class="card">
+                        <h3 style="margin-bottom:20px; border-bottom:1px solid var(--border-subtle); padding-bottom:12px;">Send Individual Email</h3>
+                        <form method="POST" onsubmit="return confirm('Send this email to the recipient?');">
+                            <input type="hidden" name="csrf" value="<?php echo dash_e(dash_csrf()); ?>">
+                            <input type="hidden" name="email_send_action" value="send">
+                            <div class="input-group">
+                                <label>Template</label>
+                                <select class="filter-select" style="width:100%;" data-email-template-select data-subject-target="emailSubject" data-message-target="emailMessage">
+                                    <option value="">Blank message</option>
+                                    <?php foreach ($emailTemplates as $templateKey => $template): ?>
+                                        <option value="<?php echo dash_e($templateKey); ?>"><?php echo dash_e((string)$template['label']); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="input-group">
+                                <label>Recipient email</label>
+                                <input type="email" name="email_to" required placeholder="name@example.com">
+                            </div>
+                            <div class="input-group">
+                                <label>Subject</label>
+                                <input id="emailSubject" name="email_subject" maxlength="150" required placeholder="Message subject">
+                            </div>
+                            <div class="input-group">
+                                <label>Message</label>
+                                <textarea id="emailMessage" name="email_message" class="textarea-styled" maxlength="5000" required placeholder="Write the email message here"></textarea>
+                            </div>
+                            <div class="input-group">
+                                <label>Confirm</label>
+                                <input name="email_confirm" required placeholder="Type SEND">
+                            </div>
+                            <div style="display:flex; justify-content:space-between; gap:16px; align-items:center; flex-wrap:wrap;">
+                                <div style="color:var(--text-muted); font-size:13px;">Uses the configured sender identity.</div>
+                                <button type="submit" class="btn btn-primary" <?php echo !empty($emailStatus['ready']) ? '' : 'disabled'; ?>>Send Email</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-top:24px;">
+                    <h3 style="margin-bottom:20px; border-bottom:1px solid var(--border-subtle); padding-bottom:12px;">Broadcast Email</h3>
+                    <form method="POST" onsubmit="return confirm('Send this email to the selected audience?');">
+                        <input type="hidden" name="csrf" value="<?php echo dash_e(dash_csrf()); ?>">
+                        <input type="hidden" name="bulk_email_action" value="send">
+                        <div class="email-tools-grid">
+                            <div>
+                                <div class="input-group">
+                                    <label>Audience</label>
+                                    <select name="bulk_email_audience" class="filter-select" style="width:100%;">
+                                        <?php foreach ($emailAudienceLabels as $audienceKey => $audienceLabel): ?>
+                                            <option value="<?php echo dash_e($audienceKey); ?>">
+                                                <?php echo dash_e($audienceLabel . ' (' . (int)($emailRecipientCounts[$audienceKey] ?? 0) . ')'); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="input-group">
+                                    <label>Template</label>
+                                    <select class="filter-select" style="width:100%;" data-email-template-select data-subject-target="broadcastSubject" data-message-target="broadcastMessage">
+                                        <option value="">Blank message</option>
+                                        <?php foreach ($emailTemplates as $templateKey => $template): ?>
+                                            <option value="<?php echo dash_e($templateKey); ?>"><?php echo dash_e((string)$template['label']); ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="input-group">
+                                    <label>Subject</label>
+                                    <input id="broadcastSubject" name="bulk_email_subject" maxlength="150" required placeholder="Message subject">
+                                </div>
+                                <div class="input-group">
+                                    <label>Confirm</label>
+                                    <input name="bulk_email_confirm" required placeholder="Type SEND">
+                                </div>
+                            </div>
+                            <div>
+                                <div class="input-group">
+                                    <label>Message</label>
+                                    <textarea id="broadcastMessage" name="bulk_email_message" class="textarea-styled" maxlength="5000" required placeholder="Write the email message here"></textarea>
+                                </div>
+                                <div style="display:flex; justify-content:space-between; gap:16px; align-items:center; flex-wrap:wrap;">
+                                    <div style="color:var(--text-muted); font-size:13px;">Blocked users are skipped automatically.</div>
+                                    <button type="submit" class="btn btn-primary" <?php echo !empty($emailStatus['ready']) ? '' : 'disabled'; ?>>Send Broadcast</button>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+
             <!-- View: Storage -->
             <?php elseif ($activeView === 'storage'): ?>
                 <div class="top-bar">
@@ -1732,6 +2483,27 @@ unset($_SESSION['dashboard_flash']);
                                 </tr>
                             </tbody>
                         </table>
+                    </div>
+                </div>
+                <div class="card" style="margin-top:24px;">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:20px; flex-wrap:wrap;">
+                        <div>
+                            <h3 style="font-size:18px; margin-bottom:8px;">Orphan Upload Cleanup</h3>
+                            <div class="page-desc" style="margin:0;">Find upload files that are no longer referenced by the database, then remove them with confirmation.</div>
+                        </div>
+                        <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+                            <form method="POST" style="margin:0;">
+                                <input type="hidden" name="csrf" value="<?php echo dash_e(dash_csrf()); ?>">
+                                <input type="hidden" name="orphan_cleanup_action" value="scan">
+                                <button type="submit" class="btn btn-outline">Scan Orphans</button>
+                            </form>
+                            <form method="POST" style="margin:0; display:flex; gap:8px; flex-wrap:wrap;" onsubmit="return confirm('Delete orphan upload files now? Run Scan Orphans first if you are unsure.');">
+                                <input type="hidden" name="csrf" value="<?php echo dash_e(dash_csrf()); ?>">
+                                <input type="hidden" name="orphan_cleanup_action" value="delete">
+                                <input name="cleanup_confirm" class="search-input" style="min-width:150px; flex:0 0 150px;" placeholder="Type DELETE" autocomplete="off">
+                                <button type="submit" class="btn btn-danger">Delete Orphans</button>
+                            </form>
+                        </div>
                     </div>
                 </div>
 
@@ -1932,6 +2704,10 @@ unset($_SESSION['dashboard_flash']);
     </div>
 <?php endif; ?>
 
+<?php if ($isAuthenticated): ?>
+<script id="emailTemplatesJson" type="application/json"><?php echo json_encode(dash_email_templates(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES); ?></script>
+<?php endif; ?>
+
 <script>
 (() => {
     // Theme logic
@@ -1983,6 +2759,35 @@ unset($_SESSION['dashboard_flash']);
     };
     setupFilter('ticketSearch', 'ticketContainer', '.card');
     setupFilter('verifSearch', 'verifContainer', '.verif-card');
+
+    // Email templates
+    const templatesNode = document.getElementById('emailTemplatesJson');
+    let emailTemplates = {};
+    if (templatesNode) {
+        try {
+            emailTemplates = JSON.parse(templatesNode.textContent || '{}');
+        } catch (e) {
+            emailTemplates = {};
+        }
+    }
+    document.querySelectorAll('[data-email-template-select]').forEach((select) => {
+        select.addEventListener('change', () => {
+            const template = emailTemplates[select.value];
+            if (!template) return;
+            const subject = document.getElementById(select.getAttribute('data-subject-target') || '');
+            const message = document.getElementById(select.getAttribute('data-message-target') || '');
+            if (!subject || !message) return;
+            const hasDraft = subject.value.trim() !== '' || message.value.trim() !== '';
+            if (hasDraft && !confirm('Replace the current subject and message with this template?')) {
+                select.value = '';
+                return;
+            }
+            subject.value = template.subject || '';
+            message.value = template.message || '';
+            subject.dispatchEvent(new Event('input', { bubbles: true }));
+            message.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    });
 
     // Charts
     window.pcCharts = [];

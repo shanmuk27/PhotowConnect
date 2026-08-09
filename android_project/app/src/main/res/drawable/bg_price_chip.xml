@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Price chip: outlined orange pill for per-session pricing -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/softOrangePastel" />
+    <corners android:radius="@dimen/radius_pill" />
+    <stroke android:width="1dp" android:color="@color/brandOrange" />
+</shape>

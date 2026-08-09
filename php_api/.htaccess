@@ -1,0 +1,9 @@
+Options -Indexes
+
+<FilesMatch "(^\.|\.env$|\.env\.|\.bak$|\.backup$|\.old$|\.orig$|\.sql$|\.sqlite$|\.db$|\.log$|\.txt$|\.ini$|\.yml$|\.yaml$|\.cfg$|\.conf$|\.pem$|\.key$|\.crt$|composer\.(json|lock)$|package(-lock)?\.json$|.*(firebase|service[-_]?account|client[-_]?secret).*\.json$)">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+</IfModule>

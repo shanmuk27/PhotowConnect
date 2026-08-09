@@ -55,7 +55,7 @@ TIME: 2 minutes
 METHOD 2 - Automated PHP Endpoint
 ──────────────────────────────────
 1. Upload php_api/applyMigration.php to your server
-2. Visit: https://supriyadigitals.store/phpapp/applyMigration.php
+2. Visit: https://takerconnect.dpdns.org/phpapp/applyMigration.php
 3. See JSON response with success status
 4. Delete the PHP file after
 
@@ -152,7 +152,7 @@ For technical details: See DATABASE_FIX_GUIDE.md
 For step-by-step guide: See MIGRATION_INSTRUCTIONS.md
 For troubleshooting: See MIGRATION_INSTRUCTIONS.md - Troubleshooting section
 
-Server: https://supriyadigitals.store/phpapp/
+Server: https://takerconnect.dpdns.org/phpapp/
 Database: photoconnect
 User: root (or your configured user)
 

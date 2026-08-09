@@ -219,7 +219,10 @@ fun String.toAvailabilityColor() = when (this) {
     else -> android.graphics.Color.parseColor("#94A3B8")
 }
 
-fun String.isValidPhone() = this.length == 10 && this.all { it.isDigit() }
+fun String.isValidPhone(): Boolean {
+    val digits = filter(Char::isDigit)
+    return digits.length == 10 && digits.firstOrNull() in '6'..'9'
+}
 fun String.isValidEmail() = android.util.Patterns.EMAIL_ADDRESS.matcher(this).matches()
 
 fun Context.isNetworkAvailable(): Boolean {

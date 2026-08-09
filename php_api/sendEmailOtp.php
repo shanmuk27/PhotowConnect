@@ -29,6 +29,14 @@ try {
         }
     }
 
+    if ($purpose === 'update_email') {
+        $auth = requireAuthenticatedUser();
+        $db = getDB();
+        if (pc_email_used_by_another_user($db, $email, (int)$auth['user_id'])) {
+            respond(false, 'Email already registered', [], 409);
+        }
+    }
+
     if ($purpose === 'reset') {
         $db = getDB();
         $check = $db->prepare('SELECT id FROM users WHERE email=? LIMIT 1');
@@ -39,31 +47,31 @@ try {
     }
 
     $otp = pc_generate_email_otp($email);
-    $subject = 'Your PhotoConnect verification code';
+    $subject = 'Your Taker Connect verification code';
     $purposeLine = $purpose === 'endorsement'
         ? 'Use this code to confirm your recommendation.'
         : ($purpose === 'update_email'
             ? 'Use this code to verify your new email address.'
             : 'Use this code to continue registration:');
-    $text = "Your PhotoConnect verification code is {$otp}. {$purposeLine} It expires in " . (int)(OTP_WINDOW_SECONDS / 60) . " minutes.";
-    $html = '<div style="font-family:Arial,sans-serif;line-height:1.5;color:#151515">'
-        . '<h2 style="margin:0 0 12px">Verify your PhotoConnect email</h2>'
-        . '<p>' . htmlspecialchars($purposeLine, ENT_QUOTES, 'UTF-8') . '</p>'
-        . '<div style="font-size:30px;font-weight:700;letter-spacing:6px;margin:18px 0">' . htmlspecialchars($otp, ENT_QUOTES, 'UTF-8') . '</div>'
-        . '<p>This code expires in ' . (int)(OTP_WINDOW_SECONDS / 60) . ' minutes.</p>'
-        . '<p>If you did not request this, you can ignore this email.</p>'
-        . '</div>';
+    $text = "Your Taker Connect verification code is {$otp}. {$purposeLine} It expires in " . (int)(OTP_WINDOW_SECONDS / 60) . " minutes. If you did not request this, you can ignore this email.";
+    $otpBody = '<p style="margin:0 0 14px;">' . htmlspecialchars($purposeLine, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</p>'
+        . '<div style="font-size:32px;font-weight:700;letter-spacing:6px;margin:20px 0;color:#10201b;">' . htmlspecialchars($otp, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</div>'
+        . '<p style="margin:0 0 14px;">This code expires in ' . (int)(OTP_WINDOW_SECONDS / 60) . ' minutes.</p>'
+        . '<p style="margin:0;color:#60736b;">If you did not request this, you can ignore this email.</p>';
+    $html = pc_email_template('Verify your Taker Connect email', $otpBody, [
+        'preheader' => 'Your Taker Connect verification code is ' . $otp . '.',
+    ]);
 
     if (!pc_send_email($email, $subject, $html, $text)) {
         pc_log_runtime_error("Email OTP send failed for {$email}");
         respond(false, 'Could not send verification email. Please try again later.', [], 500);
     }
 
-    respond(true, 'Verification email sent', [
+    respond(true, 'Verification email sent. Please check your inbox and spam folder.', [
         'sent' => true,
         'expires_in' => OTP_WINDOW_SECONDS,
     ]);
-} catch (PDOException $e) {
+} catch (Throwable $e) {
     pc_log_runtime_error('Send email OTP error: ' . $e->getMessage());
     respond(false, 'Internal server error', [], 500);
 }

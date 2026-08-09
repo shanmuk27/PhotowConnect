@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Category chip stroke: orange when checked, hairline otherwise -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_checked="true" android:color="?attr/colorPrimary" />
+    <item android:state_checked="true" android:color="@color/brandOrange" />
     <item android:color="?attr/colorOutlineVariant" />
 </selector>

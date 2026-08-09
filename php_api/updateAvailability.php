@@ -52,113 +52,101 @@ try {
     while (true) {
         try {
             $db->beginTransaction();
-            $db->exec('DROP TEMPORARY TABLE IF EXISTS tmp_availability_update');
-            $db->exec(
-                "CREATE TEMPORARY TABLE tmp_availability_update (
-                    date DATE NOT NULL,
-                    status VARCHAR(20) NOT NULL,
-                    day_part VARCHAR(20) NOT NULL,
-                    PRIMARY KEY(date, day_part)
-                ) ENGINE=MEMORY"
-            );
 
-            $placeholders = [];
-            $params = [];
-            foreach ($validRows as $row) {
-                $placeholders[] = '(?, ?, ?)';
-                array_push($params, $row[0], $row[1], $row[2]);
-            }
-            $insertTmp = $db->prepare(
-                'INSERT INTO tmp_availability_update(date, status, day_part) VALUES ' .
-                implode(',', $placeholders)
+            $conflictStmt = $db->prepare(
+                "SELECT id
+                 FROM bookings
+                 WHERE taker_id=?
+                   AND booking_date=?
+                   AND status IN ('Confirmed','Completed')
+                   AND " . dayPartConflictSql() . "
+                 LIMIT 1
+                 FOR UPDATE"
             );
-            $insertTmp->execute($params);
-
-            $skippedStmt = $db->prepare(
-                "SELECT COUNT(*)
-                 FROM tmp_availability_update t
-                 WHERE EXISTS (
-                     SELECT 1
-                     FROM bookings b
-                     WHERE b.taker_id=?
-                       AND b.booking_date=t.date
-                       AND b.status IN ('Confirmed','Completed')
-                       AND (BINARY b.day_part='full_day' OR BINARY t.day_part='full_day' OR BINARY b.day_part=BINARY t.day_part)
-                     LIMIT 1
-                 )"
+            $activePartsStmt = $db->prepare(
+                "SELECT day_part
+                 FROM bookings
+                 WHERE taker_id=?
+                   AND booking_date=?
+                   AND status IN ('Confirmed','Completed')
+                 FOR UPDATE"
             );
-            $skippedStmt->execute([$takerId]);
-            $skippedBooked = (int)$skippedStmt->fetchColumn();
-
-            $deleteFull = $db->prepare(
-                "DELETE a
-                 FROM availability a
-                 JOIN tmp_availability_update t ON t.date=a.date
-                 WHERE a.taker_id=?
-                   AND BINARY t.day_part='full_day'
-                   AND a.day_part IN ('first_half','second_half')
-                   AND NOT EXISTS (
-                       SELECT 1
-                       FROM bookings b
-                       WHERE b.taker_id=?
-                         AND b.booking_date=t.date
-                         AND b.status IN ('Confirmed','Completed')
-                         AND (BINARY b.day_part='full_day' OR BINARY t.day_part='full_day' OR BINARY b.day_part=BINARY t.day_part)
-                       LIMIT 1
-                   )"
+            $deleteDateStmt = $db->prepare(
+                'DELETE FROM availability WHERE taker_id=? AND date=?'
             );
-            $deleteFull->execute([$takerId, $takerId]);
-
-            $deleteHalf = $db->prepare(
-                "DELETE a
-                 FROM availability a
-                 JOIN tmp_availability_update t ON t.date=a.date
-                 WHERE a.taker_id=?
-                   AND BINARY t.day_part<>'full_day'
-                   AND NOT EXISTS (
-                       SELECT 1
-                       FROM bookings b
-                       WHERE b.taker_id=?
-                         AND b.booking_date=t.date
-                         AND b.status IN ('Confirmed','Completed')
-                         AND (BINARY b.day_part='full_day' OR BINARY t.day_part='full_day' OR BINARY b.day_part=BINARY t.day_part)
-                       LIMIT 1
-                   )"
+            $deleteFullStmt = $db->prepare(
+                'DELETE FROM availability WHERE taker_id=? AND date=? AND day_part=?'
             );
-            $deleteHalf->execute([$takerId, $takerId]);
-
+            $deletePartsStmt = $db->prepare(
+                "DELETE FROM availability
+                 WHERE taker_id=?
+                   AND date=?
+                   AND day_part IN ('first_half','second_half')"
+            );
             $upsert = $db->prepare(
                 "INSERT INTO availability(taker_id, date, status, day_part)
-                 SELECT ?, t.date, t.status, t.day_part
-                 FROM tmp_availability_update t
-                 WHERE NOT EXISTS (
-                     SELECT 1
-                     FROM bookings b
-                     WHERE b.taker_id=?
-                       AND b.booking_date=t.date
-                       AND b.status IN ('Confirmed','Completed')
-                       AND (BINARY b.day_part='full_day' OR BINARY t.day_part='full_day' OR BINARY b.day_part=BINARY t.day_part)
-                     LIMIT 1
-                 )
+                 VALUES(?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE status=VALUES(status), updated_at=NOW()"
             );
-            $upsert->execute([$takerId, $takerId]);
 
-            $updatedStmt = $db->prepare(
-                "SELECT COUNT(*)
-                 FROM tmp_availability_update t
-                 WHERE NOT EXISTS (
-                     SELECT 1
-                     FROM bookings b
-                     WHERE b.taker_id=?
-                       AND b.booking_date=t.date
-                       AND b.status IN ('Confirmed','Completed')
-                       AND (BINARY b.day_part='full_day' OR BINARY t.day_part='full_day' OR BINARY b.day_part=BINARY t.day_part)
-                     LIMIT 1
-                 )"
-            );
-            $updatedStmt->execute([$takerId]);
-            $updated = (int)$updatedStmt->fetchColumn();
+            $updated = 0;
+            $skippedBooked = 0;
+            $rowsByDate = [];
+            foreach ($validRows as $row) {
+                $rowsByDate[$row[0]][] = [
+                    'date' => $row[0],
+                    'status' => $row[1],
+                    'day_part' => $row[2],
+                ];
+            }
+
+            foreach ($rowsByDate as $date => $rows) {
+                $activePartsStmt->execute([$takerId, $date]);
+                $activeParts = array_values(array_unique(array_map(
+                    static fn($booking) => normalizeDayPart($booking['day_part'] ?? 'full_day'),
+                    $activePartsStmt->fetchAll()
+                )));
+
+                $writableRows = [];
+                foreach ($rows as $row) {
+                    $dayPart = normalizeDayPart($row['day_part'] ?? 'full_day');
+                    $conflictStmt->execute([$takerId, $date, $dayPart, $dayPart]);
+                    if ($conflictStmt->fetch()) {
+                        $skippedBooked++;
+                        continue;
+                    }
+                    $row['day_part'] = $dayPart;
+                    $writableRows[] = $row;
+                }
+
+                if (empty($writableRows)) {
+                    continue;
+                }
+
+                $hasFullDay = false;
+                foreach ($writableRows as $row) {
+                    if ($row['day_part'] === 'full_day') {
+                        $hasFullDay = true;
+                        break;
+                    }
+                }
+
+                if ($hasFullDay && empty($activeParts)) {
+                    $deleteDateStmt->execute([$takerId, $date]);
+                } elseif ($hasFullDay) {
+                    $deletePartsStmt->execute([$takerId, $date]);
+                } else {
+                    $deleteFullStmt->execute([$takerId, $date, 'full_day']);
+                    foreach ($writableRows as $row) {
+                        $deleteFullStmt->execute([$takerId, $date, $row['day_part']]);
+                    }
+                }
+
+                foreach ($writableRows as $row) {
+                    $upsert->execute([$takerId, $date, $row['status'], $row['day_part']]);
+                    $updated++;
+                }
+            }
 
             $db->commit();
             respond(true, "Updated $updated date(s)", [

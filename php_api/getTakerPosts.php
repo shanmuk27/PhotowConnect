@@ -22,8 +22,11 @@ $offset = ($page - 1) * $limit;
 
 try {
     $db = getDB();
-    $auth = requireAuthenticatedUser();
-    rateLimit('posts_read_user:' . (int)$auth['user_id'], 'posts-read', 240, 60);
+    $auth = requireAuthenticatedUser(false);
+    if ($auth) {
+        rateLimit('posts_read_user:' . (int)$auth['user_id'], 'posts-read', 240, 60);
+    }
+    rateLimit('posts_read_ip:' . clientIpIdentifier(), 'posts-read-ip', 360, 60);
     $hasFavoritesTable = tableExists($db, 'taker_favorites');
     $check = $db->prepare('SELECT id FROM takers WHERE id=? AND is_active=1 LIMIT 1');
     $check->execute([$takerId]);

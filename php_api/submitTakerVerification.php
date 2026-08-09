@@ -108,9 +108,16 @@ try {
         $socialUrl,
     ]);
 
+    $takerTrust = null;
+    try {
+        $takerTrust = pc_taker_trust_summary($db, $takerId);
+    } catch (Throwable $summaryError) {
+        pc_log_runtime_error('submitTakerVerification summary error: ' . $summaryError->getMessage());
+    }
     respond(true, 'Verification submitted', [
-        'taker_trust' => pc_taker_trust_summary($db, $takerId),
+        'taker_trust' => $takerTrust,
     ]);
-} catch (PDOException $e) {
-    respond(false, $e->getMessage(), [], 500);
+} catch (Throwable $e) {
+    pc_log_runtime_error('submitTakerVerification error: ' . $e->getMessage());
+    respond(false, 'Could not submit verification right now. Please try again.', [], 500);
 }

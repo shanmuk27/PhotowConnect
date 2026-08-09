@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PhotoConnect</string>
+    <string name="app_name">TakerConnect</string>
     <string name="tagline">మీ దగ్గరలోని ఉత్తమ ఫోటోగ్రాఫర్లను కనుగొనండి</string>
 
     <string name="login">సైన్ ఇన్</string>
@@ -212,7 +212,7 @@
     <string name="settings_preferences_title">ప్రాధాన్యతలు</string>
     <string name="settings_preferences_body">యాప్ ఎలా కనిపించాలి, డిబగ్ టూల్స్ ఎక్కడ ఉండాలి అనేది ఎంచుకోండి.</string>
     <string name="settings_language">యాప్ భాష</string>
-    <string name="settings_language_hint">PhotoConnect లో ఉపయోగించే భాషను ఎంచుకోండి.</string>
+    <string name="settings_language_hint">TakerConnect లో ఉపయోగించే భాషను ఎంచుకోండి.</string>
     <string name="settings_language_updated">భాష అప్‌డేట్ అయింది</string>
     <string name="language_system_default">సిస్టమ్ డిఫాల్ట్</string>
     <string name="language_india_support_note">ప్రధాన భారతీయ భాషలకు మద్దతు ఉంది. మిస్ అయిన అనువాదాలకు ఇంగ్లీష్ fallback ఉంటుంది.</string>
@@ -221,7 +221,7 @@
     <string name="welcome_back">తిరిగి స్వాగతం</string>
     <string name="login_identity_hint">ఫోన్ లేదా ఇమెయిల్</string>
     <string name="login_identity_required">ఫోన్/ఇమెయిల్ మరియు పాస్‌వర్డ్ నమోదు చేయండి</string>
-    <string name="new_to_photoconnect">PhotoConnect కి కొత్తవారా?</string>
+    <string name="new_to_photoconnect">TakerConnect కి కొత్తవారా?</string>
     <string name="taker_detail_portfolio_heading">పోస్టులు</string>
     <string name="taker_detail_stat_experience">అనుభవం</string>
     <string name="taker_detail_stat_languages">భాషలు</string>
@@ -231,7 +231,7 @@
     <string name="contact_call">కాల్</string>
     <string name="account_avatar_hint">మీ ఫోటోను సర్దుకుని, crop స్క్రీన్‌లో Save నొక్కండి.</string>
     <string name="account_danger_title">డేంజర్ జోన్</string>
-    <string name="account_danger_body">PhotoConnect లో కనిపించకూడదనుకుంటే మీ టేకర్ ఖాతాను తొలగించండి.</string>
+    <string name="account_danger_body">TakerConnect లో కనిపించకూడదనుకుంటే మీ టేకర్ ఖాతాను తొలగించండి.</string>
 
     <string name="no_posts_uploaded">ఇంకా పోస్టులు అప్‌లోడ్ కాలేదు.</string>
     <string name="register_pincode_invalid">సరైన 6 అంకెల పిన్‌కోడ్ నమోదు చేయండి</string>

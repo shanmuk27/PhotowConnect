@@ -1,16 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    PhotoConnect — Photographer Card
+    Modern design: full-bleed image, navy→orange gradient scrim,
+    glass-morphic rating pill, orange availability badge.
+-->
 <com.google.android.material.card.MaterialCardView
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginHorizontal="6dp"
+    android:layout_marginHorizontal="8dp"
     android:layout_marginVertical="8dp"
     android:clickable="true"
     android:focusable="true"
-    app:cardCornerRadius="22dp"
-    app:cardElevation="1dp"
+    app:cardCornerRadius="24dp"
+    app:cardElevation="0dp"
     app:strokeColor="?attr/colorOutlineVariant"
     app:strokeWidth="1dp"
     app:cardBackgroundColor="?attr/colorSurface">
@@ -19,7 +24,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
-        <!-- Image with overlays -->
+        <!-- ── Full-bleed portfolio image ── -->
         <FrameLayout
             android:id="@+id/imageContainer"
             android:layout_width="0dp"
@@ -27,7 +32,7 @@
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintDimensionRatio="1:1">
+            app:layout_constraintDimensionRatio="4:3">
 
             <ImageView
                 android:id="@+id/ivPortfolio"
@@ -36,84 +41,86 @@
                 android:scaleType="centerCrop"
                 android:src="@drawable/ic_person_placeholder" />
 
-            <!-- Gradient overlay at bottom -->
+            <!-- Navy gradient scrim at bottom of image -->
             <View
                 android:layout_width="match_parent"
-                android:layout_height="80dp"
+                android:layout_height="100dp"
                 android:layout_gravity="bottom"
-                android:background="@drawable/bg_gradient_bottom" />
+                android:background="@drawable/gradient_bottom" />
 
-            <!-- Featured / Top-rated badge -->
+            <!-- ── TOP-LEFT: Featured / Quality badge ── -->
             <TextView
                 android:id="@+id/tvQualityBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|start"
-                android:layout_margin="10dp"
+                android:layout_margin="12dp"
                 android:paddingHorizontal="10dp"
                 android:paddingVertical="5dp"
                 android:textSize="10sp"
                 android:textStyle="bold"
                 android:textColor="@android:color/white"
-                android:letterSpacing="0"
                 android:textAllCaps="true"
+                android:letterSpacing="0.05"
                 android:background="@drawable/bg_badge_glass_dark"
                 android:visibility="gone"
                 tools:text="Featured"
                 tools:visibility="visible" />
 
-            <!-- Rating pill top-right -->
+            <!-- ── TOP-RIGHT: Star rating pill (navy glass) ── -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|end"
-                android:layout_margin="10dp"
-                app:cardCornerRadius="10dp"
+                android:layout_margin="12dp"
+                app:cardCornerRadius="12dp"
                 app:cardElevation="0dp"
-                app:cardBackgroundColor="#CC000000">
+                app:cardBackgroundColor="#CC0F1C2E">
+
                 <TextView
                     android:id="@+id/tvRating"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:paddingHorizontal="9dp"
+                    android:paddingHorizontal="10dp"
                     android:paddingVertical="5dp"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:textColor="@color/colorStar"
                     android:drawableStart="@drawable/ic_star"
                     android:drawablePadding="3dp"
-                    app:drawableTint="@color/colorStar" />
+                    app:drawableTint="@color/colorStar"
+                    tools:text="4.9" />
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Favorite indicator (client-side, local cache) -->
+            <!-- ── BOTTOM-RIGHT: Favourite heart badge ── -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardFavoriteBadge"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:layout_gravity="bottom|end"
-                android:layout_margin="10dp"
+                android:layout_margin="12dp"
                 android:visibility="gone"
-                app:cardCornerRadius="16dp"
+                app:cardCornerRadius="18dp"
                 app:cardElevation="0dp"
-                app:cardBackgroundColor="#CC000000">
+                app:cardBackgroundColor="#CC0F1C2E">
 
                 <ImageView
                     android:id="@+id/ivFavoriteBadge"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:contentDescription="@null"
-                    android:padding="7dp"
+                    android:padding="8dp"
                     android:src="@drawable/ic_favorite_filled"
-                    app:tint="@color/colorStar" />
+                    app:tint="@color/brandOrange" />
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Availability badge bottom-left -->
+            <!-- ── BOTTOM-LEFT: Availability badge (orange) ── -->
             <TextView
                 android:id="@+id/tvAvailabilityBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom|start"
-                android:layout_margin="10dp"
+                android:layout_margin="12dp"
                 android:paddingHorizontal="10dp"
                 android:paddingVertical="5dp"
                 android:textSize="10sp"
@@ -122,6 +129,7 @@
                 android:background="@drawable/bg_badge_primary_rect"
                 android:visibility="gone" />
 
+            <!-- ── Unavailable overlay ── -->
             <FrameLayout
                 android:id="@+id/layoutUnavailableOverlay"
                 android:layout_width="match_parent"
@@ -131,7 +139,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:background="#8010182B" />
+                    android:background="#8A0F1C2E" />
 
                 <ImageView
                     android:layout_width="match_parent"
@@ -160,7 +168,7 @@
 
         </FrameLayout>
 
-        <!-- Info section -->
+        <!-- ── Info section below image ── -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -169,11 +177,11 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
             android:orientation="vertical"
-            android:paddingHorizontal="12dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="12dp">
+            android:paddingHorizontal="14dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="14dp">
 
-            <!-- Name row -->
+            <!-- Name + service icon -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -186,11 +194,12 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:textSize="16sp"
-                    android:letterSpacing="0"
                     android:textStyle="bold"
                     android:textColor="?attr/colorOnSurface"
+                    android:letterSpacing="-0.01"
                     android:maxLines="1"
-                    android:ellipsize="end" />
+                    android:ellipsize="end"
+                    tools:text="Arjun Mehta" />
 
                 <TextView
                     android:id="@+id/tvServiceIcon"
@@ -198,37 +207,37 @@
                     android:layout_height="wrap_content"
                     android:textSize="18sp"
                     android:layout_marginStart="6dp" />
-
             </LinearLayout>
 
+            <!-- Trust/Verified badge pill -->
             <TextView
                 android:id="@+id/tvTrustBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="7dp"
-                android:background="@drawable/bg_metric_card"
+                android:background="@drawable/bg_chip_primary"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:paddingHorizontal="9dp"
+                android:paddingHorizontal="10dp"
                 android:paddingVertical="4dp"
-                android:textColor="?attr/colorOnSurface"
+                android:textColor="@color/brandOrangeDark"
                 android:textSize="11sp"
                 android:textStyle="bold"
-                tools:text="Verified" />
+                tools:text="✓ Verified Pro" />
 
-            <!-- Location row -->
+            <!-- Location -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:layout_marginTop="3dp">
+                android:layout_marginTop="6dp">
 
                 <ImageView
                     android:layout_width="13dp"
                     android:layout_height="13dp"
                     android:src="@drawable/ic_location"
-                    app:tint="?attr/colorOnSurfaceVariant" />
+                    app:tint="@color/brandOrange" />
 
                 <TextView
                     android:id="@+id/tvLocation"
@@ -239,35 +248,38 @@
                     android:textSize="12sp"
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:maxLines="1"
-                    android:ellipsize="end" />
-
+                    android:ellipsize="end"
+                    tools:text="Bangalore, KA" />
             </LinearLayout>
 
-            <!-- Service summary text -->
+            <!-- Service type (orange, bold) -->
             <TextView
                 android:id="@+id/tvService"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:textSize="12sp"
-                android:layout_marginTop="8dp"
-                android:textColor="?attr/colorPrimary"
+                android:layout_marginTop="6dp"
+                android:textColor="@color/brandOrange"
                 android:textStyle="bold"
                 android:maxLines="1"
-                android:ellipsize="end" />
+                android:ellipsize="end"
+                tools:text="Wedding · Portrait · Events" />
 
+            <!-- AI match reason (optional, shown when searching) -->
             <TextView
                 android:id="@+id/tvSearchReason"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="5dp"
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="11sp"
                 android:visibility="gone"
-                tools:text="Matches service, 18 km away, responds fast."
+                tools:text="Matches your event type • 12 km away • responds fast"
                 tools:visibility="visible" />
 
         </LinearLayout>
+
     </androidx.constraintlayout.widget.ConstraintLayout>
 </com.google.android.material.card.MaterialCardView>

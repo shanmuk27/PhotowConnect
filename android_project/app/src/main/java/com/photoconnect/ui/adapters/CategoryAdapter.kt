@@ -35,7 +35,7 @@ class CategoryAdapter(
         notifyDataSetChanged()
     }
 
-    inner class VH(private val b: ItemCategoryChipBinding) : RecyclerView.ViewHolder(b.root) {
+    class VH(private val b: ItemCategoryChipBinding) : RecyclerView.ViewHolder(b.root) {
         init {
             b.root.forceLeftToRightTree()
         }

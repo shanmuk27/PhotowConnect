@@ -8,6 +8,15 @@ data class SubmitHelpTicketRequest(
     @Json(name = "logs") val logs: String
 )
 
+data class SubmitUserReportRequest(
+    @Json(name = "target_role") val targetRole: String,
+    @Json(name = "target_id") val targetId: Int,
+    @Json(name = "reason") val reason: String,
+    @Json(name = "details") val details: String? = null,
+    @Json(name = "context_type") val contextType: String? = null,
+    @Json(name = "context_id") val contextId: Int? = null,
+)
+
 data class SubmitStudioVerificationRequest(
     @Json(name = "client_id") val clientId: Int,
     @Json(name = "verification_path") val verificationPath: String,
@@ -50,7 +59,7 @@ data class SendOtpData(
 
 data class VerifyOtpRequest(
     @Json(name = "phone") val phone: String,
-    @Json(name = "otp") val otp: String
+    @Json(name = "otp") val otp: String = "",
 )
 
 data class SendEmailOtpRequest(
@@ -67,6 +76,7 @@ data class ResetPasswordRequest(
     @Json(name = "identity") val identity: String,
     @Json(name = "otp") val otp: String,
     @Json(name = "new_password") val newPassword: String,
+    @Json(name = "phone_verification_token") val phoneVerificationToken: String? = null,
 )
 
 data class OtpVerificationData(
@@ -254,6 +264,7 @@ data class AvailabilityResult(
 
 data class ReviewsResult(
     @Json(name = "taker_id")   val takerId: Int,
+    @Json(name = "client_id")  val clientId: Int = 0,
     @Json(name = "avg_rating") val avgRating: Float,
     @Json(name = "total")      val total: Int,
     @Json(name = "page")       val page: Int = 1,
@@ -727,6 +738,10 @@ data class ToggleFavoriteRequest(
 
 data class DeleteTakerAccountRequest(
     @Json(name = "taker_id") val takerId: Int,
+)
+
+data class DeleteClientAccountRequest(
+    @Json(name = "client_id") val clientId: Int,
 )
 
 data class NotificationItem(

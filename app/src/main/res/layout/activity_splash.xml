@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/white"
+    android:clipToPadding="false"
+    android:padding="@dimen/spacing_lg">
+
+    <View
+        android:id="@+id/splashGlow"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:alpha="0"
+        android:background="@drawable/bg_splash_glow"
+        app:layout_constraintBottom_toBottomOf="@id/ivSplashPoster"
+        app:layout_constraintDimensionRatio="1:1"
+        app:layout_constraintEnd_toEndOf="@id/ivSplashPoster"
+        app:layout_constraintStart_toStartOf="@id/ivSplashPoster"
+        app:layout_constraintTop_toTopOf="@id/ivSplashPoster" />
+
+    <ImageView
+        android:id="@+id/ivSplashPoster"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:adjustViewBounds="true"
+        android:contentDescription="@string/app_name"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_launcher_foreground"
+        app:layout_constraintBottom_toTopOf="@id/splashCaption"
+        app:layout_constraintDimensionRatio="1:1"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHeight_max="560dp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintVertical_bias="0.38"
+        app:layout_constraintWidth_max="560dp" />
+
+    <TextView
+        android:id="@+id/splashCaption"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/spacing_md"
+        android:layout_marginTop="@dimen/spacing_sm"
+        android:layout_marginEnd="@dimen/spacing_md"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:letterSpacing="0.08"
+        android:text="CONNECTING STUDIOS WITH THE RIGHT TAKERS"
+        android:textColor="#101815"
+        android:textSize="13sp"
+        app:layout_constraintBottom_toTopOf="@id/splashLoadingText"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/ivSplashPoster"
+        app:layout_constraintWidth_max="520dp" />
+
+    <TextView
+        android:id="@+id/splashLoadingText"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/spacing_md"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="@dimen/spacing_md"
+        android:gravity="center"
+        android:text="Preparing your workspace"
+        android:textColor="#0F172A"
+        android:textSize="13sp"
+        app:layout_constraintBottom_toTopOf="@id/loadingTrack"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/splashCaption"
+        app:layout_constraintWidth_max="360dp" />
+
+    <ProgressBar
+        android:id="@+id/loadingTrack"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="0dp"
+        android:layout_height="4dp"
+        android:layout_marginStart="@dimen/spacing_xl"
+        android:layout_marginEnd="@dimen/spacing_xl"
+        android:layout_marginBottom="@dimen/spacing_lg"
+        android:indeterminate="true"
+        android:indeterminateTint="#FF7A18"
+        android:progressBackgroundTint="#E5E7EB"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintWidth_max="360dp" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

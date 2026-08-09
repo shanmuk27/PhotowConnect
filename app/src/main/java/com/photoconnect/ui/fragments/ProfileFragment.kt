@@ -44,6 +44,7 @@ class ProfileFragment : Fragment() {
     private val postAdapter by lazy {
         AccountPostAdapter { openPost(it) }
     }
+    private lateinit var postsLayoutManager: GridLayoutManager
 
     @Inject lateinit var session: SessionManager
 
@@ -76,8 +77,15 @@ class ProfileFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        b.rvPosts.layoutManager = GridLayoutManager(requireContext(), 3)
+        postsLayoutManager = GridLayoutManager(requireContext(), 3)
+        b.rvPosts.layoutManager = postsLayoutManager
         b.rvPosts.adapter = postAdapter
+        b.rvPosts.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if ((right - left) != (oldRight - oldLeft)) {
+                updatePostColumns(right - left)
+            }
+        }
+        b.rvPosts.post { updatePostColumns(b.rvPosts.width) }
         b.tvVersion.text = getString(R.string.version, BuildConfig.VERSION_NAME)
 
         if (session.isLoggedIn() && !session.isGuest()) {
@@ -181,6 +189,20 @@ class ProfileFragment : Fragment() {
     private fun refreshAccount() {
         if (session.isTaker()) {
             vm.fetchTakerPosts(session.getUserId(), viewerRole = session.getRole(), viewerId = session.getUserId())
+        }
+    }
+
+    private fun updatePostColumns(widthPx: Int) {
+        if (widthPx <= 0) return
+        val widthDp = widthPx / resources.displayMetrics.density
+        val columns = when {
+            widthDp >= 1000f -> 6
+            widthDp >= 720f -> 5
+            widthDp >= 520f -> 4
+            else -> 3
+        }
+        if (postsLayoutManager.spanCount != columns) {
+            postsLayoutManager.spanCount = columns
         }
     }
 

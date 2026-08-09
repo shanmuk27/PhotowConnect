@@ -1,11 +1,16 @@
 package com.photoconnect.repository
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.ExifInterface
 import android.net.Uri
+import com.google.firebase.messaging.FirebaseMessaging
 import com.photoconnect.db.*
 import com.photoconnect.model.*
 import com.photoconnect.network.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -14,6 +19,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import okio.source
 import retrofit2.Response
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -88,10 +96,154 @@ private fun buildImagePart(
     )
 }
 
+private data class PreparedPostUploadImage(
+    val uri: Uri,
+    val extension: String = ".jpg",
+)
+
+private fun preparePostImageForUpload(
+    context: Context,
+    uri: Uri,
+    index: Int,
+    imageCount: Int,
+): PreparedPostUploadImage {
+    val bitmap = decodeUploadBitmap(context, uri)
+        ?: throw IOException("Could not prepare image ${index + 1}. Please choose another photo.")
+    try {
+        val dir = File(context.cacheDir, "post_uploads").apply { mkdirs() }
+        dir.listFiles()?.forEach { file ->
+            if (System.currentTimeMillis() - file.lastModified() > 24 * 60 * 60 * 1000L) {
+                file.delete()
+            }
+        }
+
+        val targetBytes = postImageTargetBytes(imageCount)
+        val targetFile = File(dir, "post_${System.currentTimeMillis()}_${index + 1}.jpg")
+        var working = bitmap
+        var maxSide = maxOf(working.width, working.height)
+        var compressed = false
+
+        while (maxSide >= 520 && !compressed) {
+            for (quality in listOf(86, 80, 74, 68, 62, 56, 50, 44, 38)) {
+                FileOutputStream(targetFile).use { out ->
+                    working.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                }
+                if (targetFile.length() in 1..targetBytes) {
+                    compressed = true
+                    break
+                }
+            }
+            if (compressed) break
+
+            val scale = 0.82f
+            val nextWidth = (working.width * scale).toInt().coerceAtLeast(480)
+            val nextHeight = (working.height * scale).toInt().coerceAtLeast(480)
+            if (nextWidth >= working.width || nextHeight >= working.height) break
+            val resized = Bitmap.createScaledBitmap(working, nextWidth, nextHeight, true)
+            if (working != bitmap) working.recycle()
+            working = resized
+            maxSide = maxOf(working.width, working.height)
+        }
+
+        if (working != bitmap) working.recycle()
+        if (targetFile.length() <= 0L) {
+            throw IOException("Could not reduce image ${index + 1}. Please choose another photo.")
+        }
+        if (targetFile.length() > targetBytes) {
+            throw IOException("Image ${index + 1} is ${formatUploadBytes(targetFile.length())}; required under ${formatUploadBytes(targetBytes)} after compression.")
+        }
+        copyCameraExif(context, uri, targetFile)
+        return PreparedPostUploadImage(Uri.fromFile(targetFile))
+    } finally {
+        bitmap.recycle()
+    }
+}
+
+private fun decodeUploadBitmap(context: Context, uri: Uri): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        BitmapFactory.decodeStream(input, null, bounds)
+    }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    var sampleSize = 1
+    val maxDimension = 2400
+    while ((bounds.outWidth / sampleSize) > maxDimension || (bounds.outHeight / sampleSize) > maxDimension) {
+        sampleSize *= 2
+    }
+
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sampleSize
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    return context.contentResolver.openInputStream(uri)?.use { input ->
+        BitmapFactory.decodeStream(input, null, options)
+    }
+}
+
+private fun postImageTargetBytes(imageCount: Int): Long {
+    val safeCount = imageCount.coerceAtLeast(1)
+    return (POST_TOTAL_SAFE_UPLOAD_BYTES / safeCount)
+        .coerceAtMost(POST_IMAGE_MAX_UPLOAD_BYTES)
+        .coerceAtLeast(POST_IMAGE_MIN_UPLOAD_BYTES)
+}
+
+private fun copyCameraExif(context: Context, sourceUri: Uri, target: File) {
+    runCatching {
+        val targetExif = ExifInterface(target.absolutePath)
+        context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            val sourceExif = ExifInterface(input)
+            listOf(
+                ExifInterface.TAG_MAKE,
+                ExifInterface.TAG_MODEL,
+                ExifInterface.TAG_DATETIME_ORIGINAL,
+                ExifInterface.TAG_DATETIME_DIGITIZED,
+            ).forEach { tag ->
+                val value = sourceExif.getAttribute(tag)
+                if (!value.isNullOrBlank()) {
+                    targetExif.setAttribute(tag, value)
+                }
+            }
+        }
+        targetExif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+        targetExif.saveAttributes()
+    }
+}
+
+private fun formatUploadBytes(bytes: Long): String =
+    if (bytes >= 1024L * 1024L) {
+        val value = bytes.toDouble() / (1024.0 * 1024.0)
+        String.format(java.util.Locale.US, "%.2f MB", value)
+    } else {
+        val value = bytes.toDouble() / 1024.0
+        String.format(java.util.Locale.US, "%.0f KB", value)
+    }
+
+private const val POST_TOTAL_SAFE_UPLOAD_BYTES = 1_600_000L
+private const val POST_IMAGE_MAX_UPLOAD_BYTES = 650_000L
+private const val POST_IMAGE_MIN_UPLOAD_BYTES = 95_000L
+
 @Singleton
 class AuthRepository @Inject constructor(private val api: PhotoConnectApiService) {
     suspend fun login(role: String, identity: String, password: String) =
         withContext(Dispatchers.IO) { safe { api.login(LoginRequest(role, identity, password)) } }
+
+    suspend fun registerDeviceForPush(): Result<IdData> =
+        withContext(Dispatchers.IO) {
+            try {
+                val token = FirebaseMessaging.getInstance().token.await().trim()
+                if (token.isBlank()) {
+                    Result.Error("Push token is empty")
+                } else {
+                    val deviceName = listOf(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
+                        .joinToString(" ")
+                        .trim()
+                    safe { api.registerDeviceToken(DeviceTokenRequest(token = token, deviceName = deviceName)) }
+                }
+            } catch (e: Exception) {
+                Result.Error(e.message ?: "Unable to register push token")
+            }
+        }
 
     suspend fun checkIdentity(phone: String, email: String?) =
         withContext(Dispatchers.IO) { safe { api.identityCheck(IdentityCheckRequest(phone, email?.ifBlank { null })) } }
@@ -152,17 +304,12 @@ class TakerRepository @Inject constructor(
         context: Context
     ): Result<com.photoconnect.model.ProfileImageData> = withContext(Dispatchers.IO) {
         try {
-            val mimeType = context.contentResolver.getType(imageUri) ?: "image/jpeg"
-            val ext = when (mimeType) {
-                "image/png"  -> ".png"
-                "image/webp" -> ".webp"
-                else         -> ".jpg"
-            }
+            val prepared = preparePostImageForUpload(context, imageUri, 0, 1)
 
             val textPlain   = "text/plain".toMediaTypeOrNull()
             val takerIdBody = takerId.toString().toRequestBody(textPlain)
             val scopeBody   = scope.toRequestBody(textPlain)
-            val imagePart   = buildImagePart(context, "image", "profile$ext", imageUri)
+            val imagePart   = buildImagePart(context, "image", "profile${prepared.extension}", prepared.uri)
 
             val result = safe { api.uploadProfileImage(takerIdBody, scopeBody, imagePart) }
             if (result is Result.Success) {
@@ -189,14 +336,8 @@ class TakerRepository @Inject constructor(
         context: Context
     ): Result<PortfolioSample> = withContext(Dispatchers.IO) {
         try {
-            val mimeType = context.contentResolver.getType(imageUri) ?: "image/jpeg"
-            val ext = when (mimeType) {
-                "image/png" -> ".png"
-                "image/webp" -> ".webp"
-                else -> ".jpg"
-            }
-
-            val imagePart = buildImagePart(context, "image", "portfolio$ext", imageUri)
+            val prepared = preparePostImageForUpload(context, imageUri, 0, 1)
+            val imagePart = buildImagePart(context, "image", "portfolio${prepared.extension}", prepared.uri)
             safe { api.uploadPortfolioSample(takerId, caption?.ifBlank { null }, imagePart) }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Upload failed")
@@ -227,13 +368,8 @@ class TakerRepository @Inject constructor(
             val takerIdBody = takerId.toString().toRequestBody(textPlain)
             val captionBody = (caption?.trim().orEmpty()).toRequestBody(textPlain)
             val imageParts = imageUris.mapIndexed { index, imageUri ->
-                val mimeType = context.contentResolver.getType(imageUri) ?: "image/jpeg"
-                val ext = when (mimeType) {
-                    "image/png" -> ".png"
-                    "image/webp" -> ".webp"
-                    else -> ".jpg"
-                }
-                buildImagePart(context, "images[]", "post_${index + 1}$ext", imageUri)
+                val prepared = preparePostImageForUpload(context, imageUri, index, imageUris.size)
+                buildImagePart(context, "images[]", "post_${index + 1}${prepared.extension}", prepared.uri)
             }
 
             safe { api.uploadTakerPost(takerIdBody, captionBody, imageParts) }

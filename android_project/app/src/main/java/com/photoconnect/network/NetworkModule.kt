@@ -176,6 +176,14 @@ interface PhotoConnectApiService {
         @Query("_ts") cacheBust: Long? = null,
     ): RetrofitResponse<ApiResponse<ReviewsResult>>
 
+    @GET("getStudioReviews.php")
+    suspend fun getStudioReviews(
+        @Query("clientId") clientId: Int,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+        @Query("_ts") cacheBust: Long? = null,
+    ): RetrofitResponse<ApiResponse<ReviewsResult>>
+
     @GET("getFavoriteStatus.php")
     suspend fun getFavoriteStatus(
         @Query("takerId") takerId: Int,
@@ -298,8 +306,14 @@ interface PhotoConnectApiService {
     @POST("deleteTakerAccount.php")
     suspend fun deleteTakerAccount(@Body r: DeleteTakerAccountRequest): RetrofitResponse<ApiResponse<DeleteData>>
 
+    @POST("deleteTakerAccount.php")
+    suspend fun deleteClientAccount(@Body r: DeleteClientAccountRequest): RetrofitResponse<ApiResponse<DeleteData>>
+
     @POST("submitHelpTicket.php")
     suspend fun submitHelpTicket(@Body r: SubmitHelpTicketRequest): RetrofitResponse<ApiResponse<IdData>>
+
+    @POST("submitUserReport.php")
+    suspend fun submitUserReport(@Body r: SubmitUserReportRequest): RetrofitResponse<ApiResponse<IdData>>
 
     @GET("getHelpTickets.php")
     suspend fun getHelpTickets(): RetrofitResponse<ApiResponse<HelpTicketsResult>>
@@ -311,7 +325,7 @@ interface PhotoConnectApiService {
     suspend fun verifyOtp(@Body r: VerifyOtpRequest): RetrofitResponse<ApiResponse<OtpVerificationData>>
 
     @POST("sendEmailOtp.php")
-    suspend fun sendEmailOtp(@Body r: SendEmailOtpRequest): RetrofitResponse<ApiResponse<Any>>
+    suspend fun sendEmailOtp(@Body r: SendEmailOtpRequest): RetrofitResponse<ApiResponse<SendOtpData>>
 
     @POST("verifyEmailOtp.php")
     suspend fun verifyEmailOtp(@Body r: VerifyEmailOtpRequest): RetrofitResponse<ApiResponse<OtpVerificationData>>
@@ -417,6 +431,7 @@ class AuthInterceptor @Inject constructor(
 class TokenAuthenticator @Inject constructor(
     private val session: SessionManager,
     private val moshi: Moshi,
+    private val client: dagger.Lazy<OkHttpClient>,
 ) : Authenticator {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val refreshRequestAdapter = moshi.adapter(RefreshTokenRequest::class.java)
@@ -471,11 +486,7 @@ class TokenAuthenticator @Inject constructor(
             .post(payload.toRequestBody(jsonMediaType))
             .build()
 
-        OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .build()
+        client.get()
             .newCall(request)
             .execute()
             .use { refreshResponse ->
@@ -522,18 +533,13 @@ object NetworkModule {
         authenticator: TokenAuthenticator,
         cache: Cache,
     ): OkHttpClient {
-        // Industry-leading security: Certificate Pinning
-        // TODO (Server Admin): Replace the placeholder hash with your server's actual SHA-256 certificate hash.
-        // Uncomment the line in OkHttpClient.Builder to enforce this.
         val host = java.net.URL(BuildConfig.BASE_URL).host
-        val certificatePinner = okhttp3.CertificatePinner.Builder()
-            .add(host, "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
-            .build()
+        val certificatePinner = CertificatePinnerProvider.get(host)
 
         return OkHttpClient.Builder()
             .cache(cache)
-            // .certificatePinner(certificatePinner) // UNCOMMENT THIS IN PRODUCTION
-        .addInterceptor(interceptor)
+            .certificatePinner(certificatePinner)
+            .addInterceptor(interceptor)
         .addInterceptor { chain ->
             val request = chain.request()
             if (request.method == "GET" && isFreshDataPath(request.url.encodedPath)) {
@@ -642,7 +648,7 @@ object NetworkModule {
                     .addInterceptor { chain ->
                         chain.proceed(
                             chain.request().newBuilder()
-                                .header("User-Agent", "PhotoConnect Android")
+                                .header("User-Agent", "TakerConnect Android")
                                 .build()
                         )
                     }

@@ -1,0 +1,241 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+:root {
+  --background: #f8fafc;
+  --foreground: #0f1c2e;
+}
+
+.dark {
+  --background: #070e18;
+  --foreground: #e8edf5;
+}
+
+@theme {
+  /* ── Brand: Deep Navy + Vivid Orange (mirrors app colors.xml) ── */
+  --color-brand-navy: #0f1c2e;
+  --color-brand-navy-light: #1a2b45;
+  --color-brand-orange: #f97316;
+  --color-brand-orange-light: #ffede0;
+  --color-brand-orange-dark: #ea6200;
+  --color-brand-gold: #f59e0b;
+
+  /* Material 3 light surfaces */
+  --color-surface-0: #ffffff;
+  --color-surface-50: #f8fafc;
+  --color-surface-100: #eef2f7;
+  --color-surface-200: #e2e8f0;
+  --color-surface-300: #cbd5e1;
+  --color-surface-400: #94a3b8;
+  --color-surface-500: #4a5568;
+  --color-surface-600: #334155;
+  --color-surface-700: #1e293b;
+  --color-surface-800: #162032;
+  --color-surface-900: #0c1526;
+  --color-outline: #94a3b8;
+  --color-outline-variant: #e2e8f0;
+
+  /* Material 3 dark surfaces */
+  --color-dark-surface-0: #0c1526;
+  --color-dark-surface-100: #162032;
+  --color-dark-surface-200: #1e2d42;
+  --color-dark-surface-300: #334155;
+  --color-dark-surface-500: #475569;
+  --color-dark-surface-600: #94a3b8;
+  --color-dark-surface-700: #a9b6cc;
+  --color-dark-surface-800: #e8edf5;
+
+  /* Status colors (app) */
+  --color-available: #10b981;
+  --color-booked: #ef4444;
+  --color-not-available: #94a3b8;
+  --color-pending: #f59e0b;
+
+  /* Star rating */
+  --color-star: #f97316;
+  --color-star-empty: #e2e8f0;
+
+  /* Soft / pastel palette */
+  --color-soft-orange: #fff0e0;
+  --color-soft-blue: #e8f0ff;
+  --color-soft-green: #e6faf0;
+  --color-soft-purple: #f0eaff;
+  --color-soft-neutral: #f4f4f6;
+
+  /* Glass tokens */
+  --glass-white: #33ffffff;
+  --glass-surface: #ccffffff;
+  --glass-surface-dark: #cc0c1526;
+  --glass-border: #40ffffff;
+  --glass-border-dark: #261e2d42;
+
+  /* Glow / ambient */
+  --color-glow-orange: #44f97316;
+  --color-glow-blue: #3393c5fd;
+  --color-glow-navy: #440f1c2e;
+
+  /* Typography */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+
+  /* Radii */
+  --radius-xl2: 1.25rem;
+  --radius-xl3: 1.75rem;
+  --radius-pill: 9999px;
+
+  /* Shadows (neumorphic + elevation) */
+  --shadow-card: 0 1px 2px 0 rgb(15 28 46 / 0.06), 0 4px 16px -2px rgb(15 28 46 / 0.08);
+  --shadow-card-hover: 0 4px 12px -2px rgb(15 28 46 / 0.12), 0 14px 32px -4px rgb(15 28 46 / 0.16);
+  --shadow-nav: 0 8px 32px -8px rgb(15 28 46 / 0.28);
+
+  /* Motion */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --animate-fade-in: fade-in 0.25s ease-out both;
+  --animate-slide-up: slide-up 0.3s var(--ease-spring) both;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes slide-up {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes shimmer {
+    0% { background-position: -400px 0; }
+    100% { background-position: 400px 0; }
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--color-outline-variant);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+    text-rendering: optimizeLegibility;
+  }
+
+  .dark * {
+    border-color: var(--color-dark-surface-200);
+  }
+
+  ::selection {
+    background: var(--color-brand-orange);
+    color: #fff;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand-orange);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* Home hero: deep navy → rich orange diagonal gradient (bg_home_header) */
+  .gradient-hero {
+    background-image: linear-gradient(135deg, #0f1c2e 0%, #1a2b45 45%, #f97316 100%);
+  }
+
+  /* Gradient mesh: navy → navy-purple → warm orange (bg_gradient_mesh) */
+  .gradient-mesh {
+    background-image: linear-gradient(135deg, #0f1c2e 0%, #2d1b69 45%, #f97316 100%);
+  }
+
+  /* Brand text gradient */
+  .text-gradient-brand {
+    background-image: linear-gradient(90deg, #f97316, #f59e0b);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Glass surfaces (app glass tokens) */
+  .glass {
+    background: var(--glass-surface);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+  .dark .glass {
+    background: var(--glass-surface-dark);
+    border-color: var(--glass-border-dark);
+  }
+
+  .glass-on-dark {
+    background: var(--glass-white);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  /* Shimmer skeleton */
+  .shimmer {
+    background: linear-gradient(
+      90deg,
+      var(--color-surface-100) 0%,
+      var(--color-surface-200) 40%,
+      var(--color-surface-100) 80%
+    );
+    background-size: 800px 100%;
+    animation: var(--animate-shimmer);
+  }
+  .dark .shimmer {
+    background: linear-gradient(90deg, var(--color-dark-surface-100) 0%, var(--color-dark-surface-200) 40%, var(--color-dark-surface-100) 80%);
+    background-size: 800px 100%;
+    animation: var(--animate-shimmer);
+  }
+
+  /* Orange ambient glow */
+  .glow-orange {
+    background: radial-gradient(circle, var(--color-glow-orange) 0%, transparent 70%);
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-outline) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: var(--color-outline);
+    border-radius: 9999px;
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}

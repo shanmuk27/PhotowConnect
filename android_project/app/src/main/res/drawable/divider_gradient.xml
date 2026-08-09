@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fading divider line: brand orange → transparent -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:type="linear"
+        android:angle="0"
+        android:startColor="@color/brandOrange"
+        android:centerColor="@color/md_theme_light_outlineVariant"
+        android:endColor="#00000000" />
+</shape>

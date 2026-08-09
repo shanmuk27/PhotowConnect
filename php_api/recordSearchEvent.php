@@ -9,11 +9,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 try {
     $db = getDB();
     pc_ensure_search_insights_schema($db);
-    $auth = requireAuthenticatedUser();
-    [$actorRole, $actorId] = pc_search_actor_from_auth($db, $auth);
-    if ($actorRole === null || $actorId === null) {
-        respond(false, 'Authentication required', [], 401);
+    $auth = requireAuthenticatedUser(false);
+    if ($auth) {
+        rateLimit('search_event_user:' . (int)$auth['user_id'], 'search-event', 240, 60);
     }
+    rateLimit('search_event_ip:' . clientIpIdentifier(), 'search-event-ip', 360, 60);
+    [$actorRole, $actorId] = pc_search_actor_from_auth($db, $auth);
     $input = pc_json_input();
     $eventType = trim((string)($input['event_type'] ?? 'click'));
     if (!in_array($eventType, ['search', 'click', 'favorite', 'booking', 'alert_created'], true)) {

@@ -4,20 +4,30 @@ plugins {
     alias(libs.plugins.kotlin.kapt)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.navigation.safeargs)
+    alias(libs.plugins.google.services)
 }
 
 android {
     namespace   = "com.photoconnect"
     compileSdk  = 34
 
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("signing/takerconnect-debug.keystore")
+            storePassword = "android"
+            keyAlias = "TakerConnectDebugKey"
+            keyPassword = "android"
+        }
+    }
+
     defaultConfig {
-        applicationId   = "com.photoconnect"
+        applicationId   = "com.takerconnect"
         minSdk          = 24
         targetSdk       = 34
         versionCode     = 2
-        versionName     = "2.0.0"
+        versionName     = "1.0"
 
-        buildConfigField("String", "BASE_URL", "\"https://supriyadigitals.store/phpapp/\"")
+        buildConfigField("String", "BASE_URL", "\"https://takerconnect.dpdns.org/phpapp/\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         javaCompileOptions {
@@ -81,6 +91,9 @@ dependencies {
     implementation(libs.shimmer)
     implementation(libs.circleImageView)
     implementation(libs.image.cropper)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.ext)
 }

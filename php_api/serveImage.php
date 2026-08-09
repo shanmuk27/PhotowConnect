@@ -27,11 +27,10 @@ if (preg_match('/\.\./', $rel) || !isManagedImageRelativePath($rel)) {
     exit('Invalid path');
 }
 
-$baseDir = realpath(__DIR__ . '/..');
-$absPath = $baseDir . '/' . $rel;
+$absPath = managedImageAbsolutePath($rel);
 
 // ── Derive the right cached file ─────────────────────────────
-if ($qual !== 'full' && preg_match('#^PhotoConnectImages/photos/original/#', $rel)) {
+if ($absPath !== null && $qual !== 'full' && preg_match('#^PhotoConnectImages/photos/original/#', $rel)) {
     $info    = pathinfo($absPath);
     $dirName = $info['dirname'];
     $base    = $info['basename'];
@@ -90,7 +89,7 @@ if ($qual !== 'full' && preg_match('#^PhotoConnectImages/photos/original/#', $re
 }
 
 // ── Serve the file ────────────────────────────────────────────
-if (!is_file($absPath)) {
+if ($absPath === null || !is_file($absPath)) {
     http_response_code(404);
     exit('Not found');
 }

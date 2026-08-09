@@ -12,7 +12,7 @@ $clientId = (int)($_GET['clientId'] ?? 0);
 try {
     $db = getDB();
     ensureTrustSchema($db);
-    $auth = requireAuthenticatedUser();
+    $auth = requireAuthenticatedUser(false);
 
     if ($auth && $clientId <= 0) {
         $resolved = resolveProfileIdForRole($db, $auth, 'client');
@@ -29,9 +29,10 @@ try {
         $data['taker_trust'] = pc_taker_trust_summary($db, $takerId, $viewerRole, $viewerId);
     }
     if ($clientId > 0) {
-        if ($auth) {
-            authorizeClientProfile($db, $auth, $clientId);
+        if (!$auth) {
+            respond(false, 'Authentication required for studio trust status', [], 401);
         }
+        authorizeClientProfile($db, $auth, $clientId);
         $data['studio_trust'] = pc_studio_trust_summary($db, $clientId);
     }
 

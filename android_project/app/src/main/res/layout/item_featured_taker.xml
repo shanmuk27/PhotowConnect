@@ -61,7 +61,7 @@
 
             <TextView android:id="@+id/tvFeaturedService" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:layout_marginTop="2dp"
-                android:textSize="12sp" android:textColor="#EAEAEA"
+                android:textSize="12sp" android:textColor="#CCffffff"
                 android:maxLines="2" android:ellipsize="end" />
 
             <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"

@@ -44,11 +44,11 @@ Your database schema has been analyzed and the issue has been identified and fix
 
 1. **Upload `php_api/applyMigration.php`** to your server's `phpapp` directory
    - Via FTP/SFTP, SSH, or your hosting panel's file manager
-   - Destination: `https://supriyadigitals.store/phpapp/applyMigration.php`
+   - Destination: `https://takerconnect.dpdns.org/phpapp/applyMigration.php`
 
 2. **Open your browser and visit**:
    ```
-   https://supriyadigitals.store/phpapp/applyMigration.php
+   https://takerconnect.dpdns.org/phpapp/applyMigration.php
    ```
 
 3. **You should see JSON response**:

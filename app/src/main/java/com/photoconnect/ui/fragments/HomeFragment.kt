@@ -194,7 +194,11 @@ class HomeFragment : Fragment() {
         if (widthPx <= 0) return
         val density = resources.displayMetrics.density
         val widthDp = widthPx / density
-        val columns = if (widthDp >= 600f) 3 else 2
+        val columns = when {
+            widthDp >= 900f -> 4
+            widthDp >= 600f -> 3
+            else -> 2
+        }
         if (takerGridLayoutManager.spanCount != columns) {
             takerGridLayoutManager.spanCount = columns
         }

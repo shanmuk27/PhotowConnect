@@ -1,11 +1,18 @@
 <?php
 require_once 'config.php';
+require_once 'trustHelpers.php';
 
 @set_time_limit(120);
 @ini_set('memory_limit', '512M');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     respond(false, 'Method not allowed', [], 405);
+}
+
+if (pc_request_exceeds_post_max_size()) {
+    pc_log_upload_failure('updateTakerPost', 'Request exceeded post_max_size before form fields were parsed');
+    $limit = pc_upload_limit_data();
+    respond(false, 'Post images could not be reduced enough. Required under ' . $limit['required_max_label'] . ', current upload is ' . $limit['current_label'] . '.', $limit, 413);
 }
 
 $takerId = (int)($_POST['taker_id'] ?? 0);
@@ -16,7 +23,7 @@ $keepRaw = trim((string)($_POST['keep_image_ids'] ?? ''));
 if ($takerId <= 0 || $postId <= 0) {
     respond(false, 'Missing taker_id or post_id', [], 422);
 }
-if (mb_strlen($caption) > 2000) {
+if (pc_update_post_text_length($caption) > 2000) {
     respond(false, 'Caption too long', [], 422);
 }
 
@@ -49,26 +56,58 @@ rateLimit('post_update_user:' . (int)$auth['user_id'], 'post-update', 60, 3600);
 $filesToPersist = [];
 if ($newCount > 0) {
     if (!is_array($names) || !is_array($tmpNames) || !is_array($errors) || !is_array($sizes)) {
+        pc_log_upload_failure('updateTakerPost', 'Images upload payload is invalid', [
+            'names_is_array' => is_array($names) ? 1 : 0,
+            'tmp_names_is_array' => is_array($tmpNames) ? 1 : 0,
+            'errors_is_array' => is_array($errors) ? 1 : 0,
+            'sizes_is_array' => is_array($sizes) ? 1 : 0,
+            'post_exceeds_limit' => pc_request_exceeds_post_max_size() ? 1 : 0,
+        ]);
+        if (pc_request_exceeds_post_max_size()) {
+            $limit = pc_upload_limit_data();
+            respond(false, 'Post images could not be reduced enough. Required under ' . $limit['required_max_label'] . ', current upload is ' . $limit['current_label'] . '.', $limit, 413);
+        }
         respond(false, 'Invalid upload payload', [], 422);
     }
-    $finfo = new finfo(FILEINFO_MIME_TYPE);
     for ($i = 0; $i < count($names); $i++) {
         if ((string)($names[$i] ?? '') === '') {
             continue;
         }
         if (($errors[$i] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-            respond(false, 'One of the images failed to upload', [], 422);
+            pc_respond_upload_error('updateTakerPost', (int)($errors[$i] ?? UPLOAD_ERR_NO_FILE), 'image ' . ($i + 1));
         }
         if (($sizes[$i] ?? 0) > 8 * 1024 * 1024) {
+            pc_log_upload_failure('updateTakerPost', 'Post image size rejected', [
+                'index' => $i,
+                'size' => (int)($sizes[$i] ?? 0),
+                'max_bytes' => 8 * 1024 * 1024,
+            ]);
             respond(false, 'Each image must be under 8 MB', [], 422);
         }
         $tmpFile = $tmpNames[$i] ?? '';
-        $mimeType = $finfo->file($tmpFile);
+        $mimeType = pc_detect_verification_upload_mime_type($tmpFile, (string)($names[$i] ?? ''));
         if (!in_array($mimeType, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            pc_log_upload_failure('updateTakerPost', 'Unsupported post image MIME type', [
+                'index' => $i,
+                'mime_type' => $mimeType,
+                'original_name' => (string)($names[$i] ?? ''),
+            ]);
             respond(false, 'Only JPEG, PNG or WebP images are allowed', [], 422);
+        }
+        if ($mimeType !== 'image/jpeg' && !pc_update_post_image_processing_available()) {
+            pc_log_upload_failure('updateTakerPost', 'Server cannot process non-JPEG post image', [
+                'index' => $i,
+                'mime_type' => $mimeType,
+            ]);
+            respond(false, 'Post upload currently supports JPEG photos on this server. Please upload original JPG camera photos.', [], 422);
         }
         $sizeInfo = @getimagesize($tmpFile);
         if (!is_array($sizeInfo) || empty($sizeInfo[0]) || empty($sizeInfo[1])) {
+            pc_log_upload_failure('updateTakerPost', 'Could not read post image dimensions', [
+                'index' => $i,
+                'mime_type' => $mimeType,
+                'tmp_exists' => is_file($tmpFile) ? 1 : 0,
+            ]);
             respond(false, 'Could not read image dimensions', [], 422);
         }
         if (((int)$sizeInfo[0] * (int)$sizeInfo[1]) > 50000000) {
@@ -144,12 +183,6 @@ try {
         $sortStmt->execute([$sort++, $id, $postId]);
     }
 
-    $baseDir = getProjectRootPath();
-    $uploadDir = $baseDir . '/PhotoConnectImages/photos/original/taker_posts/' . $takerId . '/' . $postId;
-    if (!is_dir($uploadDir) && !mkdir($uploadDir, 0755, true)) {
-        throw new RuntimeException('Cannot create storage directory');
-    }
-
     $insertImage = $db->prepare(
         'INSERT INTO taker_post_images (post_id, image_url, sort_order)
          VALUES (?, ?, ?)'
@@ -157,7 +190,11 @@ try {
     $savedPaths = [];
     foreach ($filesToPersist as $file) {
         $hash = bin2hex(random_bytes(6));
-        $filePath = $uploadDir . '/image_' . ($sort + 1) . '_' . $hash . '.jpg';
+        $relativePath = 'PhotoConnectImages/photos/original/taker_posts/' . $takerId . '/' . $postId . '/image_' . ($sort + 1) . '_' . $hash . '.jpg';
+        $filePath = managedImageWritablePath($relativePath);
+        if ($filePath === null) {
+            throw new RuntimeException('PhotoConnectImages is not writable. Grant PHP write permission to ' . getProjectRootPath() . DIRECTORY_SEPARATOR . 'PhotoConnectImages');
+        }
         pc_update_write_post_image_as_jpeg(
             $file['tmp_name'],
             $file['mime_type'],
@@ -166,7 +203,6 @@ try {
             $filePath,
             1600
         );
-        $relativePath = 'PhotoConnectImages/photos/original/taker_posts/' . $takerId . '/' . $postId . '/' . basename($filePath);
         $insertImage->execute([$postId, $relativePath, $sort++]);
         $savedPaths[] = $filePath;
     }
@@ -193,7 +229,15 @@ try {
     if ($uploadDir !== null) {
         pc_remove_empty_directories_up_to($uploadDir, getProjectRootPath() . DIRECTORY_SEPARATOR . 'PhotoConnectImages' . DIRECTORY_SEPARATOR . 'photos');
     }
-    respond(false, $e->getMessage(), [], 500);
+    $message = $e->getMessage();
+    if (
+        str_contains($message, 'Server image processing is not configured') ||
+        str_contains($message, 'Could not read image data')
+    ) {
+        respond(false, $message, [], 422);
+    }
+    pc_log_runtime_error('updateTakerPost error: ' . $message);
+    respond(false, 'Could not update post right now. ' . $message, [], 422);
 }
 
 function pc_image_db_path_to_file(string $storedPath): ?string
@@ -237,6 +281,13 @@ function pc_update_write_post_image_as_jpeg(
         }
     }
 
+    if (!function_exists('imagecreatetruecolor')) {
+        if ($mimeType === 'image/jpeg' && @copy($tmpFile, $filePath)) {
+            return;
+        }
+        throw new RuntimeException('Server image processing is not configured for this image format. Please upload original JPG camera photos.');
+    }
+
     $ratio = min($maxEdge / max(1, $srcW), $maxEdge / max(1, $srcH), 1.0);
     $dstW = max(1, (int)round($srcW * $ratio));
     $dstH = max(1, (int)round($srcH * $ratio));
@@ -263,4 +314,14 @@ function pc_update_write_post_image_as_jpeg(
         throw new RuntimeException('Could not save image');
     }
     imagedestroy($out);
+}
+
+function pc_update_post_text_length(string $value): int
+{
+    return function_exists('mb_strlen') ? mb_strlen($value) : strlen($value);
+}
+
+function pc_update_post_image_processing_available(): bool
+{
+    return class_exists('Imagick') || function_exists('imagecreatetruecolor');
 }

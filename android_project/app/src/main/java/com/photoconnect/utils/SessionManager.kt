@@ -2,6 +2,7 @@ package com.photoconnect.utils
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -15,10 +16,9 @@ class SessionManager @Inject constructor(
 ) {
 
     companion object {
+        private const val TAG = "SessionManager"
         private const val PREFS = "pc_session"
-        private const val SAFE_PREFS = "pc_session_safe"
         private const val META_PREFS = "pc_session_meta"
-        private const val KEY_USE_SAFE_PREFS = "use_safe_prefs"
         private const val KEY_ROLE = "role"
         private const val KEY_ID = "user_id"
         private const val KEY_NAME = "user_name"
@@ -49,38 +49,22 @@ class SessionManager @Inject constructor(
         context.getSharedPreferences(META_PREFS, Context.MODE_PRIVATE)
     }
 
-    private val safePrefs: SharedPreferences by lazy {
-        context.getSharedPreferences(SAFE_PREFS, Context.MODE_PRIVATE)
-    }
-
     private var encryptedPrefs: SharedPreferences? = null
 
     private val prefs: SharedPreferences
-        get() {
-            if (metaPrefs.getBoolean(KEY_USE_SAFE_PREFS, false)) return safePrefs
-            return encryptedPrefs ?: createEncryptedPrefs().also { encryptedPrefs = it }
-        }
+        get() = encryptedPrefs ?: createEncryptedPrefs().also { encryptedPrefs = it }
 
-    private fun createEncryptedPrefs(): SharedPreferences =
-        try {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            EncryptedSharedPreferences.create(
-                context,
-                PREFS,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-            )
-        } catch (_: Exception) {
-            useSafePrefs()
-        }
-
-    private fun useSafePrefs(): SharedPreferences {
-        metaPrefs.edit().putBoolean(KEY_USE_SAFE_PREFS, true).apply()
-        encryptedPrefs = null
-        return safePrefs
+    private fun createEncryptedPrefs(): SharedPreferences {
+        val masterKey = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        return EncryptedSharedPreferences.create(
+            context,
+            PREFS,
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
     }
 
     private inline fun editPrefs(block: SharedPreferences.Editor.() -> Unit) {
@@ -89,23 +73,20 @@ class SessionManager @Inject constructor(
                 block()
                 apply()
             }
-        } catch (_: Exception) {
-            useSafePrefs().edit().apply {
-                block()
-                apply()
-            }
+        } catch (e: Exception) {
+            // Never downgrade to plaintext storage. If the Android Keystore is
+            // unavailable, refuse to persist and let the app behave as logged out
+            // so the user is forced to sign in again.
+            Log.e(TAG, "EncryptedSharedPreferences unavailable; session write skipped", e)
         }
     }
 
     private inline fun <T> readPrefs(default: T, block: SharedPreferences.() -> T): T =
         try {
             prefs.block()
-        } catch (_: Exception) {
-            try {
-                useSafePrefs().block()
-            } catch (_: Exception) {
-                default
-            }
+        } catch (e: Exception) {
+            Log.e(TAG, "EncryptedSharedPreferences unavailable; reading secure defaults", e)
+            default
         }
 
     fun saveSession(

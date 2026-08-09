@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PhotoConnect</string>
+    <string name="app_name">TakerConnect</string>
     <string name="tagline">Find the best photographers near you</string>
 
     <string name="login">Sign In</string>
@@ -137,7 +137,7 @@
 
     <string name="welcome_back">Welcome back</string>
     <string name="login_identity_hint">Phone or email</string>
-    <string name="new_to_photoconnect">New to PhotoConnect?</string>
+    <string name="new_to_photoconnect">New to TakerConnect?</string>
     <string name="taker_detail_portfolio_heading">Posts</string>
     <string name="taker_detail_stat_experience">Experience</string>
     <string name="taker_detail_stat_languages">Languages</string>
@@ -148,9 +148,9 @@
     <string name="crop_image_menu_crop">Save</string>
     <string name="account_avatar_hint">Adjust your photo, then tap Save on the crop screen.</string>
     <string name="account_danger_title">Danger zone</string>
-    <string name="account_danger_body">Delete your taker account if you no longer want to appear on PhotoConnect.</string>
+    <string name="account_danger_body">Delete your taker account if you no longer want to appear on TakerConnect.</string>
 
-    <string name="register_flow_title">Join PhotoConnect</string>
+    <string name="register_flow_title">Join TakerConnect</string>
     <string name="register_flow_subtitle">A few quick steps to get you started</string>
     <string name="register_role_client">I want to hire</string>
     <string name="register_role_creator">I am a creator</string>
@@ -208,6 +208,7 @@
     <string name="account_sign_in_body">Your account tab is where you manage posts, profile settings, bookings, and engagement.</string>
     <string name="account_new_badge">New</string>
     <string name="notifications_title">Notifications</string>
+    <string name="notifications_channel_bookings">Booking Updates</string>
     <string name="notifications_unread_count">%1$d unread</string>
     <string name="notifications_none">You are all caught up. New booking and review activity will show here.</string>
     <string name="notifications_hint">Tap a notification to mark it as read.</string>

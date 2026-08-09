@@ -2,25 +2,25 @@
 <resources>
 
     <style name="Theme.PhotoConnect" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Primary brand colour -->
+        <!-- ── Primary: Deep Navy ── -->
         <item name="colorPrimary">@color/md_theme_light_primary</item>
         <item name="colorOnPrimary">@color/md_theme_light_onPrimary</item>
         <item name="colorPrimaryContainer">@color/md_theme_light_primaryContainer</item>
         <item name="colorOnPrimaryContainer">@color/md_theme_light_onPrimaryContainer</item>
 
-        <!-- Secondary -->
+        <!-- ── Secondary: Vivid Orange ── -->
         <item name="colorSecondary">@color/md_theme_light_secondary</item>
         <item name="colorOnSecondary">@color/md_theme_light_onSecondary</item>
         <item name="colorSecondaryContainer">@color/md_theme_light_secondaryContainer</item>
         <item name="colorOnSecondaryContainer">@color/md_theme_light_onSecondaryContainer</item>
 
-        <!-- Tertiary -->
+        <!-- ── Tertiary: Amber Gold ── -->
         <item name="colorTertiary">@color/md_theme_light_tertiary</item>
         <item name="colorOnTertiary">@color/md_theme_light_onTertiary</item>
         <item name="colorTertiaryContainer">@color/md_theme_light_tertiaryContainer</item>
         <item name="colorOnTertiaryContainer">@color/md_theme_light_onTertiaryContainer</item>
 
-        <!-- Background & Surface -->
+        <!-- ── Background & Surface ── -->
         <item name="android:colorBackground">@color/md_theme_light_background</item>
         <item name="colorOnBackground">@color/md_theme_light_onBackground</item>
         <item name="colorSurface">@color/md_theme_light_surface</item>
@@ -28,35 +28,51 @@
         <item name="colorSurfaceVariant">@color/md_theme_light_surfaceVariant</item>
         <item name="colorOnSurfaceVariant">@color/md_theme_light_onSurfaceVariant</item>
 
-        <!-- Outline -->
+        <!-- ── Outline ── -->
         <item name="colorOutline">@color/md_theme_light_outline</item>
         <item name="colorOutlineVariant">@color/md_theme_light_outlineVariant</item>
 
-        <!-- System bars -->
+        <!-- ── System bars ── -->
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@color/md_theme_light_surface</item>
         <item name="android:windowLightStatusBar">true</item>
 
+        <!-- ── Global widget overrides ── -->
         <item name="textAppearanceTitleLarge">@style/TextAppearance.PhotoConnect.TitleLarge</item>
         <item name="textAppearanceBodyMedium">@style/TextAppearance.PhotoConnect.BodyMedium</item>
-
         <item name="materialCardViewStyle">@style/Widget.PhotoConnect.CardView</item>
         <item name="bottomNavigationStyle">@style/Widget.PhotoConnect.BottomNavigation</item>
+        <item name="chipStyle">@style/Widget.PhotoConnect.Chip</item>
     </style>
 
+    <!-- ══════════════════════════════════════════════
+         Splash
+    ══════════════════════════════════════════════ -->
     <style name="Theme.PhotoConnect.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/md_theme_light_primary</item>
+        <item name="windowSplashScreenBackground">@color/brandNavy</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
-        <item name="windowSplashScreenAnimationDuration">600</item>
+        <item name="windowSplashScreenAnimationDuration">700</item>
         <item name="postSplashScreenTheme">@style/Theme.PhotoConnect</item>
     </style>
 
+    <!-- ══════════════════════════════════════════════
+         Bottom Sheet
+    ══════════════════════════════════════════════ -->
     <style name="Theme.PhotoConnect.BottomSheet" parent="Theme.Material3.DayNight.BottomSheetDialog">
         <item name="android:windowIsFloating">false</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">?attr/colorSurface</item>
+        <item name="bottomSheetStyle">@style/Widget.PhotoConnect.BottomSheet</item>
     </style>
 
+    <style name="Widget.PhotoConnect.BottomSheet" parent="Widget.Material3.BottomSheet">
+        <item name="shapeAppearance">@style/ShapeAppearanceOverlay.PhotoConnect.SheetTop</item>
+        <item name="backgroundTint">?attr/colorSurface</item>
+    </style>
+
+    <!-- ══════════════════════════════════════════════
+         Cropper
+    ══════════════════════════════════════════════ -->
     <style name="Theme.PhotoConnect.Cropper" parent="Theme.Material3.DayNight">
         <item name="colorPrimary">@color/md_theme_light_primary</item>
         <item name="colorOnPrimary">@color/md_theme_light_onPrimary</item>
@@ -67,69 +83,243 @@
         <item name="android:statusBarColor">?attr/colorSurface</item>
     </style>
 
+    <!-- ══════════════════════════════════════════════
+         Typography
+    ══════════════════════════════════════════════ -->
     <style name="TextAppearance.PhotoConnect.TitleLarge" parent="TextAppearance.Material3.TitleLarge">
         <item name="android:textStyle">bold</item>
         <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">-0.01</item>
     </style>
 
     <style name="TextAppearance.PhotoConnect.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
         <item name="android:letterSpacing">0.01</item>
     </style>
 
+    <style name="TextAppearance.PhotoConnect.Display" parent="TextAppearance.Material3.DisplaySmall">
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.02</item>
+        <item name="android:fontFamily">sans-serif-black</item>
+    </style>
+
+    <style name="TextAppearance.PhotoConnect.Label" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.08</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- Hero headline — large, tight tracking, used on gradient headers -->
+    <style name="TextAppearance.PhotoConnect.Hero" parent="TextAppearance.Material3.HeadlineLarge">
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.02</item>
+        <item name="android:fontFamily">sans-serif-black</item>
+        <item name="android:textColor">@android:color/white</item>
+    </style>
+
+    <!-- Section heading — used above card grids and carousels -->
+    <style name="TextAppearance.PhotoConnect.SectionTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.01</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+
+    <!-- Caption / label inside badges and pills -->
+    <style name="TextAppearance.PhotoConnect.Badge" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.04</item>
+        <item name="android:textAllCaps">true</item>
+    </style>
+
+    <!-- ══════════════════════════════════════════════
+         Typography scale (Material3 tokens)
+    ══════════════════════════════════════════════ -->
+
+    <!-- Hero headline for gradient headers -->
+    <style name="TextAppearance.PhotoConnect.HeadlineSmall" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.02</item>
+    </style>
+
+    <!-- Section titles (card grids, carousels) -->
+    <style name="TextAppearance.PhotoConnect.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.01</item>
+    </style>
+
+    <!-- Small heading inside cards -->
+    <style name="TextAppearance.PhotoConnect.TitleSmall" parent="TextAppearance.Material3.TitleSmall">
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.005</item>
+    </style>
+
+    <!-- Primary body text -->
+    <style name="TextAppearance.PhotoConnect.BodyLarge" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:lineHeight">24sp</item>
+    </style>
+
+    <!-- Secondary body text (captions, metadata) -->
+    <style name="TextAppearance.PhotoConnect.BodySmall" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:lineHeight">18sp</item>
+    </style>
+
+    <!-- Uppercase micro-label -->
+    <style name="TextAppearance.PhotoConnect.LabelLarge" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.06</item>
+    </style>
+
+    <!-- ══════════════════════════════════════════════
+         Cards
+    ══════════════════════════════════════════════ -->
     <style name="Widget.PhotoConnect.CardView" parent="Widget.Material3.CardView.Elevated">
-        <item name="cardElevation">2dp</item>
-        <item name="cardCornerRadius">24dp</item>
+        <item name="cardElevation">0dp</item>
+        <item name="cardCornerRadius">20dp</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="strokeColor">@color/md_theme_light_outlineVariant</item>
+        <item name="cardBackgroundColor">@color/md_theme_light_surface</item>
+    </style>
+
+    <style name="Widget.PhotoConnect.CardView.Hero" parent="Widget.Material3.CardView.Elevated">
+        <item name="cardElevation">8dp</item>
+        <item name="cardCornerRadius">28dp</item>
         <item name="strokeWidth">0dp</item>
     </style>
 
-    <style name="Widget.PhotoConnect.BottomNavigation" parent="Widget.Material3.BottomNavigationView">
-        <item name="android:background">?attr/colorSurface</item>
-        <item name="elevation">8dp</item>
-        <item name="labelVisibilityMode">labeled</item>
-        <item name="itemIconTint">@color/selector_nav_colors</item>
-        <item name="itemTextColor">@color/selector_nav_colors</item>
-    </style>
+    <!-- ══════════════════════════════════════════════
+         Buttons
+    ══════════════════════════════════════════════ -->
 
+    <!-- Primary: filled navy button with orange ripple -->
     <style name="Widget.PhotoConnect.Button.Primary" parent="Widget.Material3.Button">
-        <item name="cornerRadius">24dp</item>
+        <item name="cornerRadius">16dp</item>
         <item name="android:paddingTop">16dp</item>
         <item name="android:paddingBottom">16dp</item>
         <item name="android:textStyle">bold</item>
-        <item name="backgroundTint">?attr/colorPrimary</item>
-        <item name="android:textColor">?attr/colorOnPrimary</item>
-        <item name="iconTint">?attr/colorOnPrimary</item>
+        <item name="android:letterSpacing">0.01</item>
+        <item name="backgroundTint">@color/brandNavy</item>
+        <item name="android:textColor">@color/brandWhite</item>
+        <item name="iconTint">@color/brandWhite</item>
+        <item name="rippleColor">@color/glassOrange</item>
     </style>
 
+    <!-- Orange CTA button -->
+    <style name="Widget.PhotoConnect.Button.Orange" parent="Widget.Material3.Button">
+        <item name="cornerRadius">16dp</item>
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:paddingBottom">16dp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="backgroundTint">@color/brandOrange</item>
+        <item name="android:textColor">@color/brandWhite</item>
+        <item name="iconTint">@color/brandWhite</item>
+    </style>
+
+    <!-- Outlined navy border -->
     <style name="Widget.PhotoConnect.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
         <item name="cornerRadius">16dp</item>
-        <item name="android:textColor">?attr/colorPrimary</item>
-        <item name="strokeColor">?attr/colorOutline</item>
-        <item name="iconTint">?attr/colorPrimary</item>
+        <item name="android:textColor">@color/brandNavy</item>
+        <item name="strokeColor">@color/md_theme_light_outlineVariant</item>
+        <item name="strokeWidth">1.5dp</item>
+        <item name="iconTint">@color/brandNavy</item>
     </style>
 
+    <!-- Text / ghost button -->
     <style name="Widget.PhotoConnect.Button.Text" parent="Widget.Material3.Button.TextButton">
         <item name="android:textStyle">bold</item>
-        <item name="android:textColor">?attr/colorPrimary</item>
-        <item name="iconTint">?attr/colorPrimary</item>
+        <item name="android:textColor">@color/brandOrange</item>
+        <item name="iconTint">@color/brandOrange</item>
     </style>
 
+    <!-- ══════════════════════════════════════════════
+         Text Fields
+    ══════════════════════════════════════════════ -->
     <style name="Widget.PhotoConnect.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox">
-        <item name="boxCornerRadiusTopStart">16dp</item>
-        <item name="boxCornerRadiusTopEnd">16dp</item>
-        <item name="boxCornerRadiusBottomStart">16dp</item>
-        <item name="boxCornerRadiusBottomEnd">16dp</item>
+        <item name="boxCornerRadiusTopStart">14dp</item>
+        <item name="boxCornerRadiusTopEnd">14dp</item>
+        <item name="boxCornerRadiusBottomStart">14dp</item>
+        <item name="boxCornerRadiusBottomEnd">14dp</item>
+        <item name="boxStrokeColor">@color/md_theme_light_outlineVariant</item>
+        <item name="boxStrokeWidth">1.5dp</item>
+        <item name="hintTextColor">@color/md_theme_light_onSurfaceVariant</item>
         <item name="android:minHeight">@dimen/text_field_min_height</item>
     </style>
 
     <style name="Widget.PhotoConnect.TextInputLayout.Dropdown"
         parent="Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu">
-        <item name="boxCornerRadiusTopStart">16dp</item>
-        <item name="boxCornerRadiusTopEnd">16dp</item>
-        <item name="boxCornerRadiusBottomStart">16dp</item>
-        <item name="boxCornerRadiusBottomEnd">16dp</item>
+        <item name="boxCornerRadiusTopStart">14dp</item>
+        <item name="boxCornerRadiusTopEnd">14dp</item>
+        <item name="boxCornerRadiusBottomStart">14dp</item>
+        <item name="boxCornerRadiusBottomEnd">14dp</item>
+        <item name="boxStrokeWidth">1.5dp</item>
         <item name="android:minHeight">@dimen/text_field_min_height</item>
     </style>
 
+    <!-- ══════════════════════════════════════════════
+         Bottom Navigation
+    ══════════════════════════════════════════════ -->
+    <style name="Widget.PhotoConnect.BottomNavigation" parent="Widget.Material3.BottomNavigationView">
+        <item name="android:background">@color/md_theme_light_surface</item>
+        <item name="elevation">12dp</item>
+        <item name="labelVisibilityMode">labeled</item>
+        <item name="itemIconTint">@color/selector_nav_colors</item>
+        <item name="itemTextColor">@color/selector_nav_colors</item>
+        <item name="itemActiveIndicatorStyle">@style/Widget.PhotoConnect.NavIndicator</item>
+    </style>
+
+    <style name="Widget.PhotoConnect.NavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@color/brandOrangeLight</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.PhotoConnect.NavIndicator</item>
+    </style>
+
+    <style name="ShapeAppearance.PhotoConnect.NavIndicator" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
+
+    <!-- ══════════════════════════════════════════════
+         Chips
+    ══════════════════════════════════════════════ -->
+    <style name="Widget.PhotoConnect.Chip" parent="Widget.Material3.Chip.Filter">
+        <item name="chipBackgroundColor">@color/selector_chip_bg</item>
+        <item name="chipStrokeColor">@color/md_theme_light_outlineVariant</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="chipCornerRadius">20dp</item>
+        <item name="android:textColor">@color/selector_chip_text</item>
+        <item name="checkedIconTint">@color/brandOrange</item>
+        <item name="chipIconTint">@color/brandNavy</item>
+    </style>
+
+    <!-- ══════════════════════════════════════════════
+         Toggle Buttons
+    ══════════════════════════════════════════════ -->
+    <style name="Widget.PhotoConnect.ToggleButton" parent="Widget.Material3.Button.TextButton">
+        <item name="cornerRadius">12dp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/selector_toggle_text</item>
+        <item name="backgroundTint">@color/selector_toggle_bg</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="rippleColor">@color/glassOrange</item>
+    </style>
+
+    <style name="Widget.PhotoConnect.RegisterRoleButton" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="cornerRadius">20dp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/selector_toggle_text</item>
+        <item name="backgroundTint">@color/selector_toggle_bg</item>
+        <item name="iconTint">@color/selector_toggle_text</item>
+        <item name="strokeColor">@color/md_theme_light_outlineVariant</item>
+        <item name="strokeWidth">1.5dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:minHeight">72dp</item>
+    </style>
+
+    <!-- ══════════════════════════════════════════════
+         Shape Overlays
+    ══════════════════════════════════════════════ -->
     <style name="ShapeAppearanceOverlay.PhotoConnect.SheetTop" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSizeTopLeft">28dp</item>
@@ -138,30 +328,14 @@
         <item name="cornerSizeBottomRight">0dp</item>
     </style>
 
-    <!-- Toggle button inside MaterialButtonToggleGroup on colorPrimaryContainer -->
-    <style name="Widget.PhotoConnect.ToggleButton" parent="Widget.Material3.Button.TextButton">
-        <item name="cornerRadius">10dp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:textColor">@color/selector_toggle_text</item>
-        <item name="backgroundTint">@color/selector_toggle_bg</item>
-        <item name="android:paddingStart">14dp</item>
-        <item name="android:paddingEnd">14dp</item>
-        <item name="rippleColor">?attr/colorPrimaryContainer</item>
+    <style name="ShapeAppearanceOverlay.PhotoConnect.Circle" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
     </style>
 
-    <style name="Widget.PhotoConnect.RegisterRoleButton" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="cornerRadius">18dp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textSize">14sp</item>
-        <item name="android:textColor">@color/selector_toggle_text</item>
-        <item name="backgroundTint">@color/selector_toggle_bg</item>
-        <item name="iconTint">@color/selector_toggle_text</item>
-        <item name="strokeColor">?attr/colorPrimary</item>
-        <item name="android:paddingStart">10dp</item>
-        <item name="android:paddingEnd">10dp</item>
-    </style>
-
+    <!-- ══════════════════════════════════════════════
+         Profile Menu Rows
+    ══════════════════════════════════════════════ -->
     <style name="Widget.PhotoConnect.ProfileMenuRow" parent="">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">56dp</item>
@@ -175,10 +349,12 @@
     </style>
 
     <style name="Widget.PhotoConnect.ProfileMenuIcon" parent="">
-        <item name="android:layout_width">24dp</item>
-        <item name="android:layout_height">24dp</item>
-        <item name="android:layout_marginEnd">16dp</item>
-        <item name="tint">?attr/colorPrimary</item>
+        <item name="android:layout_width">40dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:layout_marginEnd">14dp</item>
+        <item name="android:background">@drawable/bg_profile_icon_button</item>
+        <item name="android:padding">10dp</item>
+        <item name="tint">@color/brandOrange</item>
     </style>
 
     <style name="Widget.PhotoConnect.ProfileMenuText" parent="">

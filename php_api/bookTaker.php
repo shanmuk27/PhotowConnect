@@ -20,6 +20,8 @@ $eventLocation = trim((string)($b['event_location'] ?? ''));
 $notes = trim((string)($b['notes'] ?? ''));
 $bookingLockName = '';
 $bookingLockAcquired = false;
+$bookingId = 0;
+$clientVerificationStage = 'unverified';
 
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $bookingDate)) {
     respond(false, 'Invalid date format', [], 422);
@@ -201,7 +203,7 @@ try {
         'booking_date' => $bookingDate,
         'day_part' => $dayPart,
     ]);
-    pc_respond_then_flush_notifications($db, 'Booking created', [
+    pc_respond_then_dispatch_notification_queue($db, 'Booking created', [
         'booking_id' => $bookingId,
         'client_verification_stage' => $clientVerificationStage,
     ], 201);
@@ -220,8 +222,15 @@ try {
     if ($e->getCode() === '23000') {
         respond(false, 'This taker already has an active booking on the selected date', [], 409);
     }
+    if (stripos($e->getMessage(), 'active transaction') !== false && $bookingId > 0) {
+        pc_log_runtime_error('Recovered booking success after transaction state warning for booking_id=' . $bookingId . ': ' . $e->getMessage());
+        respond(true, 'Booking created', [
+            'booking_id' => $bookingId,
+            'client_verification_stage' => $clientVerificationStage,
+        ], 201);
+    }
     if (stripos($e->getMessage(), 'active transaction') !== false) {
-        respond(false, 'Booking was received. Please refresh your events if it does not appear.', [], 202);
+        respond(false, 'Could not confirm booking status. Please refresh your events before trying again.', [], 409);
     }
     respond(false, 'Could not create booking right now. Please try again.', [], 500);
 }

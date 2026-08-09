@@ -18,6 +18,7 @@ import com.photoconnect.db.EventEntity
 import com.photoconnect.utils.SessionManager
 import com.photoconnect.utils.publicBookingReference
 import com.photoconnect.utils.publicEventReference
+import com.photoconnect.utils.statusBadgeColors
 import com.photoconnect.utils.toDisplayDate
 import com.photoconnect.utils.toDayPartLabel
 import com.photoconnect.utils.toServiceLabel
@@ -30,6 +31,7 @@ class EventAdapter(
     private val onBookingAction: (EventEntity, String) -> Unit,
     private val onEdit: (EventEntity) -> Unit,
     private val onShare: (EventEntity) -> Unit,
+    private val onReport: (EventEntity) -> Unit,
     private val onCall: (EventEntity) -> Unit,
     private val onDelete: (EventEntity) -> Unit,
 ) : ListAdapter<EventEntity, EventAdapter.VH>(DIFF) {
@@ -140,17 +142,19 @@ class EventAdapter(
             b.tvNotes.text = event.notes.orEmpty()
             b.btnDelete.isVisible = event.bookingId == null
 
-            val (statusTextColor, statusFillColor) = when (event.status) {
-                "Confirmed", "Upcoming" -> "#166534" to "#DCFCE7"
-                "Cancelled" -> "#B91C1C" to "#FEE2E2"
-                "Completed" -> "#1D4ED8" to "#DBEAFE"
-                else -> "#92400E" to "#FEF3C7"
-            }
-            b.tvStatus.setTextColor(Color.parseColor(statusTextColor))
-            b.tvStatus.backgroundTintList = ColorStateList.valueOf(Color.parseColor(statusFillColor))
+            val (statusTextColor, statusFillColor) = statusBadgeColors(ctx, event.status)
+            b.tvStatus.setTextColor(statusTextColor)
+            b.tvStatus.backgroundTintList = ColorStateList.valueOf(statusFillColor)
 
             b.btnEdit.setOnClickListener { onEdit(event) }
             b.btnShare.setOnClickListener { onShare(event) }
+            val canReportCounterparty = if (eventActionRole == SessionManager.ROLE_TAKER) {
+                (event.clientId ?: 0) > 0
+            } else {
+                (event.takerId ?: 0) > 0
+            }
+            b.btnReport.isVisible = canReportCounterparty
+            b.btnReport.setOnClickListener { onReport(event) }
             val callablePhone = callPhoneFor(event, eventActionRole)
             val canResolveTakerPhone = eventActionRole != SessionManager.ROLE_TAKER && (event.takerId ?: 0) > 0
             b.btnCall.isVisible = callablePhone.length == 10 || canResolveTakerPhone

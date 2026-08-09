@@ -30,18 +30,30 @@ $searchRadiusKm = $requestedSearchRadiusKm;
 try {
     $db = getDB();
     ensureTrustSchema($db);
-    $auth = requireAuthenticatedUser();
-    rateLimit('search_user:' . (int)$auth['user_id'], 'search', 120, 60);
+    $auth = requireAuthenticatedUser(false);
+    if ($auth) {
+        rateLimit('search_user:' . (int)$auth['user_id'], 'search', 120, 60);
+    }
     rateLimit('search_ip:' . clientIpIdentifier(), 'search-ip', 300, 60);
     $viewerFavoriteRole = null;
     $viewerFavoriteId = null;
     $canExposeTakerContact = false;
+    $canExposeTakerLocation = false;
     if ($auth) {
         $contactClientId = resolveProfileIdForRole($db, $auth, 'client');
         if ($contactClientId !== null) {
             $studioTrust = pc_studio_trust_summary($db, (int)$contactClientId);
             $canExposeTakerContact = !empty($studioTrust['can_book']);
         }
+        if (!$canExposeTakerContact) {
+            $contactTakerId = resolveProfileIdForRole($db, $auth, 'taker');
+            if ($contactTakerId !== null) {
+                $viewerTakerTrust = pc_taker_trust_summary($db, (int)$contactTakerId);
+                $viewerTakerStage = strtolower((string)($viewerTakerTrust['stage'] ?? 'unverified'));
+                $canExposeTakerContact = in_array($viewerTakerStage, ['verified', 'trusted', 'pro_verified'], true);
+            }
+        }
+        $canExposeTakerLocation = $canExposeTakerContact;
         $favoriteClientId = resolveProfileIdForRole($db, $auth, 'client');
         if ($favoriteClientId !== null) {
             $viewerFavoriteRole = 'client';
@@ -73,6 +85,9 @@ try {
     $contactPhoneSelect = $canExposeTakerContact
         ? "COALESCE(NULLIF(t.phone, ''), u.phone)"
         : 'NULL';
+    $contactEmailSelect = $canExposeTakerContact
+        ? "COALESCE(NULLIF(t.email, ''), u.email)"
+        : "''";
     pc_ensure_search_indexes($db, $hasLatitude && $hasLongitude, $hasServiceTypesTable, $hasLegacyServiceType, $hasAvgRating, $hasReviewCount);
 
     if ($date !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
@@ -267,7 +282,7 @@ try {
                 t.id,
                 t.$safeTakerNameColumn AS full_name,
                 $contactPhoneSelect AS phone,
-                '' AS email,
+                $contactEmailSelect AS email,
                 t.pincode,
                 t.area,
                 t.city,
@@ -324,6 +339,7 @@ try {
         $row['profile_thumb_url'] = normalizeDeliveredImageUrl($row['profile_thumb_url'] ?? null, 'thumb');
         if (!$canExposeTakerContact) {
             $row['phone'] = null;
+            $row['email'] = '';
         }
         $textScore = pc_score_search_text($row, $location);
         $contextSearchTier = $location !== '' ? pc_location_proximity_tier($row, $searchContext) : 99;
@@ -431,9 +447,10 @@ try {
     $featured = array_slice($candidateRows, 0, min(10, count($candidateRows)));
     $nearbyAlternatives = pc_nearby_alternatives($scoredRows, $candidateRows, $location);
     $explanation = pc_result_explanation($location, $total, $requestedSearchRadiusKm, $searchRadiusKm, $autoExpanded, $serviceTypes, $trustFilter, $respondsFastOnly);
+    $sanitizeForViewer = static fn(array $row): array => pc_sanitize_taker_search_row($row, $canExposeTakerLocation);
     respond(true, 'OK', [
-        'takers' => array_values(array_map('pc_sanitize_taker_search_row', $pagedRows)),
-        'featured' => array_values(array_map('pc_sanitize_taker_search_row', $featured)),
+        'takers' => array_values(array_map($sanitizeForViewer, $pagedRows)),
+        'featured' => array_values(array_map($sanitizeForViewer, $featured)),
         'total' => $total,
         'page' => $page,
         'total_pages' => (int)max(1, ceil($total / max(1, $limit))),
@@ -442,13 +459,13 @@ try {
         'max_radius_km' => PC_SEARCH_MAX_RADIUS_KM,
         'auto_expanded_radius' => $autoExpanded,
         'result_explanation' => $explanation,
-        'nearby_alternatives' => $nearbyAlternatives,
+        'nearby_alternatives' => $canExposeTakerLocation ? $nearbyAlternatives : [],
     ]);
 } catch (PDOException $e) {
     respond(false, $e->getMessage(), [], 500);
 }
 
-function pc_sanitize_taker_search_row(array $row): array
+function pc_sanitize_taker_search_row(array $row, bool $canExposeTakerLocation = false): array
 {
     foreach ([
         'user_id',
@@ -475,7 +492,25 @@ function pc_sanitize_taker_search_row(array $row): array
     }
 
     $row['email'] = '';
-    $row['area'] = '';
+    if (!$canExposeTakerLocation) {
+        foreach ([
+            'area',
+            'city',
+            'state',
+            'pincode',
+            'distance_km',
+            'search_distance_km',
+            'device_distance_km',
+            'proximity_label',
+            'search_explanation',
+        ] as $key) {
+            if (array_key_exists($key, $row)) {
+                $row[$key] = in_array($key, ['distance_km', 'search_distance_km', 'device_distance_km'], true) ? null : '';
+            }
+        }
+    } else {
+        $row['area'] = '';
+    }
     if (array_key_exists('phone', $row) && !is_string($row['phone'])) {
         $row['phone'] = null;
     }

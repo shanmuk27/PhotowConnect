@@ -32,7 +32,60 @@ function indexExists(PDO $db, string $tableName, string $indexName): bool
 
 function ensureBookingDayPartSchema(PDO $db): void
 {
-    return;
+    $db->exec(
+        "CREATE TABLE IF NOT EXISTS availability (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            taker_id INT UNSIGNED NOT NULL,
+            date DATE NOT NULL,
+            status ENUM('Available','Not Available','Booked') NOT NULL DEFAULT 'Available',
+            day_part ENUM('full_day','first_half','second_half') NOT NULL DEFAULT 'full_day',
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_availability_taker_date_part(taker_id, date, day_part),
+            INDEX idx_availability_taker_date_status(taker_id, date, status),
+            INDEX idx_availability_date_status(date, status, taker_id),
+            CONSTRAINT fk_avail_taker FOREIGN KEY(taker_id) REFERENCES takers(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+    );
+
+    if (tableExists($db, 'availability') && !tableHasColumn($db, 'availability', 'day_part', true)) {
+        $db->exec("ALTER TABLE availability ADD COLUMN day_part ENUM('full_day','first_half','second_half') NOT NULL DEFAULT 'full_day' AFTER status");
+    }
+    if (tableExists($db, 'availability') && !tableHasColumn($db, 'availability', 'updated_at', true)) {
+        $db->exec('ALTER TABLE availability ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER day_part');
+    }
+
+    if (tableExists($db, 'bookings') && !tableHasColumn($db, 'bookings', 'day_part', true)) {
+        $db->exec("ALTER TABLE bookings ADD COLUMN day_part ENUM('full_day','first_half','second_half') NOT NULL DEFAULT 'full_day' AFTER booking_date");
+    }
+
+    if (tableExists($db, 'events') && !tableHasColumn($db, 'events', 'day_part', true)) {
+        $db->exec("ALTER TABLE events ADD COLUMN day_part ENUM('full_day','first_half','second_half') NOT NULL DEFAULT 'full_day' AFTER event_date");
+    }
+
+    if (tableExists($db, 'availability')) {
+        if (indexExists($db, 'availability', 'uq_availability_taker_date')) {
+            try {
+                $db->exec('ALTER TABLE availability DROP INDEX uq_availability_taker_date');
+            } catch (Throwable $e) {
+                pc_log_runtime_error('Could not drop legacy availability index: ' . $e->getMessage());
+            }
+        }
+        if (!indexExists($db, 'availability', 'uq_availability_taker_date_part')) {
+            try {
+                $db->exec('ALTER TABLE availability ADD UNIQUE KEY uq_availability_taker_date_part(taker_id, date, day_part)');
+            } catch (Throwable $e) {
+                pc_log_runtime_error('Could not add availability day-part unique index: ' . $e->getMessage());
+            }
+        }
+    }
+
+    if (
+        tableExists($db, 'bookings')
+        && tableHasColumn($db, 'bookings', 'day_part', true)
+        && !indexExists($db, 'bookings', 'idx_booking_taker_date_part_status')
+    ) {
+        $db->exec('ALTER TABLE bookings ADD INDEX idx_booking_taker_date_part_status(taker_id, booking_date, day_part, status)');
+    }
 }
 
 function dayPartConflictSql(): string

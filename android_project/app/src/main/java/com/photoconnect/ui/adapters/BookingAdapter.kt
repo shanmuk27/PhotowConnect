@@ -13,6 +13,7 @@ import com.photoconnect.R
 import com.photoconnect.databinding.ItemBookingBinding
 import com.photoconnect.db.BookingEntity
 import com.photoconnect.utils.publicBookingReference
+import com.photoconnect.utils.statusBadgeColors
 import com.photoconnect.utils.toDisplayDate
 import com.photoconnect.utils.toServiceLabel
 
@@ -73,16 +74,11 @@ class BookingAdapter(
                 context.getString(R.string.client_not_verified)
             }
             binding.tvClientVerification.backgroundTintList =
-                ColorStateList.valueOf(Color.parseColor("#FEE2E2"))
+                ColorStateList.valueOf(statusBadgeColors(context, "Cancelled").second)
 
-            val (statusTextColor, statusFillColor) = when (booking.status) {
-                "Confirmed" -> "#166534" to "#DCFCE7"
-                "Cancelled" -> "#B91C1C" to "#FEE2E2"
-                "Completed" -> "#1D4ED8" to "#DBEAFE"
-                else -> "#92400E" to "#FEF3C7"
-            }
-            binding.tvStatus.setTextColor(Color.parseColor(statusTextColor))
-            binding.tvStatus.backgroundTintList = ColorStateList.valueOf(Color.parseColor(statusFillColor))
+            val (statusTextColor, statusFillColor) = statusBadgeColors(context, booking.status)
+            binding.tvStatus.setTextColor(statusTextColor)
+            binding.tvStatus.backgroundTintList = ColorStateList.valueOf(statusFillColor)
 
             val actions = actionsFor(booking)
             val isUpdating = pendingActionBookingId == booking.id

@@ -22,6 +22,10 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var session: SessionManager
     @Inject lateinit var authRepository: AuthRepository
     private lateinit var b: ActivityMainBinding
+
+    companion object {
+        private const val KEY_SELECTED_TAB = "selected_bottom_tab"
+    }
     private val startupPermissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
@@ -37,8 +41,23 @@ class MainActivity : AppCompatActivity() {
         b = ActivityMainBinding.inflate(layoutInflater); setContentView(b.root)
         val nav = (supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as NavHostFragment).navController
         b.bottomNav.setupWithNavController(nav)
-        handleNavigationIntent()
+
+        // Restore the selected tab that was active before a theme/locale recreation.
+        // savedInstanceState holds the tab id saved in onSaveInstanceState.
+        val restoredTabId = s?.getInt(KEY_SELECTED_TAB, 0) ?: 0
+        if (restoredTabId != 0) {
+            b.bottomNav.selectedItemId = restoredTabId
+        } else {
+            handleNavigationIntent()
+        }
+
         requestStartupPermissionsAndSyncToken()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Persist whichever bottom-nav tab is active so recreation lands on the same tab.
+        outState.putInt(KEY_SELECTED_TAB, b.bottomNav.selectedItemId)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

@@ -123,6 +123,11 @@ interface PhotoConnectApiService {
         @Body r: MarkNotificationReadRequest,
     ): RetrofitResponse<ApiResponse<NotificationReadData>>
 
+    @POST("registerDeviceToken.php")
+    suspend fun registerDeviceToken(
+        @Body r: DeviceTokenRequest,
+    ): RetrofitResponse<ApiResponse<IdData>>
+
     @Multipart
     @POST("uploadPortfolioSample.php")
     suspend fun uploadPortfolioSample(

@@ -40,6 +40,7 @@ class AuthViewModel @Inject constructor(
                     accessToken = r.data.accessToken,
                     refreshToken = r.data.refreshToken,
                 )
+                viewModelScope.launch { authRepo.registerDeviceForPush() }
             }
             _loginState.value = r
         }

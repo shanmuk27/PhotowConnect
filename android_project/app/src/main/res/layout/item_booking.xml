@@ -82,7 +82,7 @@
                 android:paddingHorizontal="10dp"
                 android:paddingVertical="5dp"
                 android:text="@string/client_not_verified"
-                android:textColor="#B91C1C"
+                android:textColor="?attr/colorError"
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:visibility="gone"

@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Events hero: navy to orange sweep with generous rounding -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <corners android:radius="24dp" />
     <gradient
         android:angle="135"
-        android:endColor="#0F766E"
-        android:centerColor="#0B5CAD"
-        android:startColor="#102A43"
+        android:startColor="#0F1C2E"
+        android:centerColor="#263B5A"
+        android:endColor="#F97316"
         android:type="linear" />
+    <corners android:radius="28dp" />
 </shape>

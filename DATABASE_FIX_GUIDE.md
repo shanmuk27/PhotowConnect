@@ -22,12 +22,12 @@ But the index is missing from the indexes section.
 A ready-to-use PHP file has been created at `php_api/applyMigration.php` that will automatically apply the fix via your web server.
 
 ### Option 1: Direct HTTP Call (Recommended)
-Since your database is on a live server at `https://supriyadigitals.store/`, you can:
+Since your database is on a live server at `https://takerconnect.dpdns.org/`, you can:
 
 1. **Upload the migration file** (`php_api/applyMigration.php`) to your server
 2. **Call it from your browser or API client**:
    ```
-   https://supriyadigitals.store/phpapp/applyMigration.php
+   https://takerconnect.dpdns.org/phpapp/applyMigration.php
    ```
 3. **You'll see JSON response** confirming the migration was applied
 

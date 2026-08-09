@@ -12,8 +12,11 @@ if ($takerId <= 0) {
 
 try {
     $db = getDB();
-    $auth = requireAuthenticatedUser();
-    rateLimit('portfolio_read_user:' . (int)$auth['user_id'], 'portfolio-read', 240, 60);
+    $auth = requireAuthenticatedUser(false);
+    if ($auth) {
+        rateLimit('portfolio_read_user:' . (int)$auth['user_id'], 'portfolio-read', 240, 60);
+    }
+    rateLimit('portfolio_read_ip:' . clientIpIdentifier(), 'portfolio-read-ip', 360, 60);
     $stmt = $db->prepare(
         'SELECT id, taker_id, image_url, caption
          FROM portfolio_samples

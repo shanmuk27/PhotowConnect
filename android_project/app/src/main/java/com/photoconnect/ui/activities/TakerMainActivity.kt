@@ -22,6 +22,11 @@ class TakerMainActivity : AppCompatActivity() {
     @Inject lateinit var session: SessionManager
     @Inject lateinit var authRepository: AuthRepository
     private lateinit var b: ActivityTakerMainBinding
+
+    companion object {
+        private const val KEY_SELECTED_TAB = "selected_bottom_tab"
+    }
+
     private val startupPermissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
@@ -36,8 +41,18 @@ class TakerMainActivity : AppCompatActivity() {
         b = ActivityTakerMainBinding.inflate(layoutInflater); setContentView(b.root)
         val nav = (supportFragmentManager.findFragmentById(R.id.nav_host_fragment_taker) as NavHostFragment).navController
         b.bottomNavTaker.setupWithNavController(nav)
-        handleNavigationIntent()
+        val restoredTabId = s?.getInt(KEY_SELECTED_TAB, 0) ?: 0
+        if (restoredTabId != 0) {
+            b.bottomNavTaker.selectedItemId = restoredTabId
+        } else {
+            handleNavigationIntent()
+        }
         requestStartupPermissionsAndSyncToken()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_SELECTED_TAB, b.bottomNavTaker.selectedItemId)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

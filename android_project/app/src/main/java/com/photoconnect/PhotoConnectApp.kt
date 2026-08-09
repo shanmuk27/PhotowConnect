@@ -29,7 +29,7 @@ class PhotoConnectApp : Application() {
         AppLocaleManager.applySavedLocale(this)
         ErrorConsoleRecorder.init(this)
         CacheMaintenance.pruneAsync(this)
-        registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 activity.window.decorView.forceLeftToRightTree()
                 UiRuntimeTranslationManager.install(activity)

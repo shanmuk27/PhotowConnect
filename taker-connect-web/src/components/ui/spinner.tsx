@@ -1,0 +1,14 @@
+import * as React from "react";
+import { cn } from "@/lib/utils";
+
+export function Spinner({ className, label = "Loading…" }: { className?: string; label?: string }) {
+  return (
+    <span role="status" className={cn("inline-flex items-center gap-2", className)}>
+      <span
+        aria-hidden
+        className="size-5 animate-spin rounded-full border-2 border-brand-orange border-t-transparent"
+      />
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}

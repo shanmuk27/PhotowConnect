@@ -173,7 +173,7 @@ class RegisterActivity : AppCompatActivity() {
         
         b.etPhoneOtp.addTextChangedListener { text ->
             if (text?.length == 6) {
-                val phone = b.etPhone.text?.toString()?.trim() ?: ""
+                val phone = b.etPhone.text?.toString()?.trim().orEmpty()
                 b.tilPhoneOtp.error = null
                 authVm.verifyOtp(phone, text.toString())
             }
@@ -223,7 +223,7 @@ class RegisterActivity : AppCompatActivity() {
             return
         }
         b.tilPhone.error = null
-        authVm.sendOtp(phone)
+        authVm.sendOtp(phone, purpose = "registration")
     }
 
     private fun handleEmailVerifyClick() {
@@ -358,6 +358,11 @@ class RegisterActivity : AppCompatActivity() {
                 }
                 is Result.Success -> {
                     b.progressBar.hide()
+                    if (r.data.sent == false) {
+                        b.btnVerifyPhone.isEnabled = true
+                        toast(getString(R.string.otp_send_failed_retry))
+                        return@observe
+                    }
                     toast(getString(R.string.phone_otp_sent))
                     isPhoneOtpPending = true
                     isPhoneVerified = false
@@ -698,7 +703,7 @@ class RegisterActivity : AppCompatActivity() {
     private fun showCustomServiceDialog() {
         val input = EditText(this).apply {
             hint = getString(R.string.service_other_hint)
-            setSingleLine(true)
+            isSingleLine = true
         }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.add_custom_service)
@@ -903,8 +908,11 @@ class RegisterActivity : AppCompatActivity() {
                     completeGoogleProfile(r.data as? IdData)
                     return
                 }
+                sessionManager.clearSession()
                 toast(getString(R.string.register_success_sign_in))
-                startActivity(Intent(this, LoginActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_CLEAR_TOP })
+                startActivity(Intent(this, LoginActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                })
                 finish()
             }
             is Result.Error -> { b.progressBar.hide(); b.btnNext.isEnabled = true; toast(r.message) }

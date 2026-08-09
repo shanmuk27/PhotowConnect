@@ -24,7 +24,7 @@ class ProfilePagerAdapter(
     private val onSaveToggle: (TakerPost) -> Unit = { _ -> },
 ) : RecyclerView.Adapter<ProfilePagerAdapter.PageVH>() {
 
-    private val pages = ProfilePage.values()
+    private var pages = ProfilePage.values().toList()
     private val postsAdapter = AccountPostAdapter(onMenu = onPostMenu, canShowMenu = canShowPostMenu, onClick = onPostClick)
     private val savedAdapter = AccountPostAdapter(onMenu = onPostMenu, canShowMenu = canShowPostMenu, onClick = onPostClick)
     private val likedAdapter = AccountPostAdapter(onMenu = onPostMenu, canShowMenu = canShowPostMenu, onClick = onPostClick)
@@ -69,13 +69,20 @@ class ProfilePagerAdapter(
     }
 
     private fun notifyPageChanged(page: ProfilePage) {
-        val position = page.ordinal
+        val position = pages.indexOf(page)
+        if (position == -1) return
         val host = hostRecyclerView
         if (host == null || (!host.isComputingLayout && host.scrollState == RecyclerView.SCROLL_STATE_IDLE)) {
             notifyItemChanged(position)
             return
         }
         host.post { notifyItemChanged(position) }
+    }
+
+    fun setPages(newPages: List<ProfilePage>) {
+        if (pages == newPages) return
+        pages = newPages
+        notifyDataSetChanged()
     }
 
     fun submitPosts(items: List<TakerPost>) {

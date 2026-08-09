@@ -40,6 +40,7 @@ import com.photoconnect.R
 import com.photoconnect.databinding.BottomSheetProfileMenuBinding
 import com.photoconnect.databinding.FragmentProfileBinding
 import com.photoconnect.db.ReviewEntity
+import com.photoconnect.model.ReviewsResult
 import com.photoconnect.model.StudioTrustSummary
 import com.photoconnect.model.TakerTrustSummary
 import com.photoconnect.model.TakerPost
@@ -62,7 +63,11 @@ import com.photoconnect.utils.isNetworkAvailable
 import com.photoconnect.utils.show
 import com.photoconnect.utils.toast
 import com.photoconnect.utils.hide
-import com.photoconnect.viewmodel.TakerDetailViewModel
+import com.photoconnect.viewmodel.TakerProfileViewModel
+import com.photoconnect.viewmodel.ProfileImageViewModel
+import com.photoconnect.viewmodel.TakerPostsViewModel
+import com.photoconnect.viewmodel.TakerReviewsViewModel
+import com.photoconnect.viewmodel.TakerTrustViewModel
 import com.photoconnect.workers.PostUploadWorker
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.File
@@ -79,7 +84,11 @@ import com.photoconnect.db.PhotoConnectDatabase
 class ProfileFragment : Fragment() {
     private var _b: FragmentProfileBinding? = null
     private val b get() = _b!!
-    private val vm: TakerDetailViewModel by viewModels()
+    private val profileVm: TakerProfileViewModel by viewModels()
+    private val imageVm: ProfileImageViewModel by viewModels()
+    private val postsVm: TakerPostsViewModel by viewModels()
+    private val reviewsVm: TakerReviewsViewModel by viewModels()
+    private val trustVm: TakerTrustViewModel by viewModels()
     private var accountPosts: List<TakerPost> = emptyList()
     private var accountSavedPosts: List<TakerPost> = emptyList()
     private var accountLikedPosts: List<TakerPost> = emptyList()
@@ -110,6 +119,7 @@ class ProfileFragment : Fragment() {
     private var isCapturingTakerAadhaarBack = false
     private var pendingTakerAadhaarFrontUri: Uri? = null
     private var pendingClientAvatarUri: Uri? = null
+    private var pendingClientAvatarActorId = 0
     private var pendingStudioDocumentUri: Uri? = null
     private var pendingStudioDocumentLabel: android.widget.TextView? = null
     private var pendingStudioDocumentPreview: android.widget.ImageView? = null
@@ -140,6 +150,14 @@ class ProfileFragment : Fragment() {
     private var pendingTakerAadhaarPreview: android.widget.ImageView? = null
     private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
     private var lastAccountRefreshAt: Long = 0L
+    private var renderedAccountRole: String? = null
+    private var renderedAccountActorId = 0
+    private var pendingPostsTakerId = 0
+    private var pendingReviewsTakerId = 0
+    private var pendingActivityRole: String? = null
+    private var pendingActivityActorId = 0
+    private var pendingTrustRole: String? = null
+    private var pendingTrustActorId = 0
     private val uploadProgressTicker = object : Runnable {
         override fun run() {
             if (_b == null || !session.isTaker()) return
@@ -147,7 +165,7 @@ class ProfileFragment : Fragment() {
             val now = System.currentTimeMillis()
             if (pendingItems.any { it.uploaded } && now - lastUploadedSyncRefreshAt > 4000L) {
                 lastUploadedSyncRefreshAt = now
-                vm.fetchTakerPosts(
+                postsVm.fetchTakerPosts(
                     session.getTakerActorId(),
                     viewerRole = session.getRole(),
                     viewerId = session.getTakerActorId(),
@@ -178,7 +196,7 @@ class ProfileFragment : Fragment() {
                 } else if (session.isTaker() && post.takerId == session.getTakerActorId()) {
                     requireContext().toast(getString(R.string.cannot_like_own_image))
                 } else {
-                    vm.toggleTakerPostImageLike(image.id, session.getRole(), session.getActiveActorId(), !image.viewerHasLiked)
+                    postsVm.toggleTakerPostImageLike(image.id, session.getRole(), session.getActiveActorId(), !image.viewerHasLiked)
                 }
             },
             onSaveToggle = { post ->
@@ -187,7 +205,7 @@ class ProfileFragment : Fragment() {
                 } else if (session.isTaker() && post.takerId == session.getTakerActorId()) {
                     requireContext().toast(getString(R.string.cannot_save_own_post))
                 } else {
-                    vm.toggleTakerPostSave(post.id, session.getRole(), session.getActiveActorId(), !post.viewerHasSaved)
+                    postsVm.toggleTakerPostSave(post.id, session.getRole(), session.getActiveActorId(), !post.viewerHasSaved)
                 }
             }
         )
@@ -330,8 +348,9 @@ class ProfileFragment : Fragment() {
         val croppedUri = result.uriContent
         if (result.isSuccessful && croppedUri != null) {
             pendingClientAvatarUri = croppedUri
+            pendingClientAvatarActorId = session.getClientActorId()
             renderProfileImage(croppedUri.toString(), null)
-            vm.uploadClientProfileImage(session.getClientActorId(), croppedUri, requireContext())
+            imageVm.uploadClientProfileImage(session.getClientActorId(), croppedUri, requireContext())
         }
     }
 
@@ -449,19 +468,7 @@ class ProfileFragment : Fragment() {
             b.layoutGuest.isVisible = false
             b.btnProfileMenu.isVisible = true
             b.btnReloadAccount.isVisible = true
-            val displayName = accountDisplayName()
-            b.tvName.text = displayName
-            // b.tvCompactName.text = displayName
-            b.tvHandle.text = session.getUserPhone().ifBlank { session.getUserEmail() }
-            renderServiceChips(listOf(session.getRoleLabel()))
-            renderEmptyStats()
-            b.btnAddPost.isVisible = session.isTaker()
-            b.btnVerifySelf.isVisible = session.isTaker()
-            b.statsPanel.isVisible = session.isTaker()
-            b.profileTabs.isVisible = session.isTaker()
-            b.profilePager.isVisible = session.isTaker()
-            b.clientAccountPanel.isVisible = session.isClient()
-            b.cardVerificationPrompt.isVisible = false
+            syncAccountShellForCurrentSession(force = true)
             b.btnClientVerifyStudio.setOnClickListener { showStudioVerificationDialog(accountStudioTrust) }
             b.btnClientProfileSettings.text = getString(R.string.account_settings_action)
             b.btnClientProfileSettings.setOnClickListener {
@@ -470,11 +477,12 @@ class ProfileFragment : Fragment() {
 
             if (session.isTaker()) {
                 b.btnVerifySelf.setOnClickListener { showTakerVerificationDialog() }
-                vm.fetchTrustStatus(takerId = session.getTakerActorId())
+                fetchAccountTrust()
 
-                vm.takerState.observe(viewLifecycleOwner) { result ->
+                profileVm.takerState.observe(viewLifecycleOwner) { result ->
                     if (result !is Result.Success) return@observe
                     val taker = result.data
+                    if (!isCurrentTakerAccount(taker.id)) return@observe
                     b.tvName.text = taker.fullName
                     // b.tvCompactName.text = taker.fullName
                     b.tvHandle.text = taker.phone?.ifBlank { taker.email } ?: taker.email
@@ -484,23 +492,19 @@ class ProfileFragment : Fragment() {
                         taker.instagramUrl,
                         taker.youtubeUrl,
                     )
-                        .firstOrNull { !it.isNullOrBlank() }
-
-                    if (accountTakerSocialUrl.isNullOrBlank() && !taker.portfolioUrl.isNullOrBlank()) {
-                        accountTakerSocialUrl = taker.portfolioUrl
-                        accountTakerPortfolioUrl = null
-                    } else {
-                        accountTakerPortfolioUrl = taker.portfolioUrl
-                    }
+                        .mapNotNull { it?.trim()?.takeIf(String::isNotBlank) }
+                        .firstOrNull()
+                    accountTakerPortfolioUrl = taker.portfolioUrl?.trim()?.takeIf(String::isNotBlank)
 
                     renderServiceChips(taker.offeredServices)
                     renderProfileImage(taker.profileImageUrl, taker.profileThumbUrl)
                 }
-                vm.fetchTakerProfile(session.getTakerActorId())
+                profileVm.fetchTakerProfile(session.getTakerActorId())
 
-                vm.takerPostsState.observe(viewLifecycleOwner) { result ->
+                postsVm.takerPostsState.observe(viewLifecycleOwner) { result ->
                     when (result) {
                         is Result.Loading -> {
+                            if (!isCurrentPostsRequest()) return@observe
                             val page = pendingPostsPage.takeIf { it > 0 } ?: 1
                             profilePagerAdapter.setPostsLoading(
                                 loading = true,
@@ -508,8 +512,10 @@ class ProfileFragment : Fragment() {
                             )
                         }
                         is Result.Success -> {
+                            if (!isCurrentTakerAccount(result.data.takerId)) return@observe
                             stopAccountRefresh()
                             pendingPostsPage = 0
+                            pendingPostsTakerId = 0
                             PendingPostStore.reconcileServerPosts(
                                 requireContext(),
                                 session.getTakerActorId(),
@@ -538,8 +544,10 @@ class ProfileFragment : Fragment() {
                             }
                         }
                         is Result.Error -> {
+                            if (!isCurrentPostsRequest()) return@observe
                             stopAccountRefresh()
                             pendingPostsPage = 0
+                            pendingPostsTakerId = 0
                             if (accountPosts.isEmpty()) {
                                 profilePagerAdapter.setPostsError(result.message)
                             } else {
@@ -550,64 +558,32 @@ class ProfileFragment : Fragment() {
                     }
                 }
 
-                vm.reviews.observe(viewLifecycleOwner) { result ->
-                    when (result) {
-                        is Result.Loading -> {
-                            val page = pendingReviewsPage.takeIf { it > 0 } ?: 1
-                            profilePagerAdapter.setReviewsLoading(
-                                loading = true,
-                                append = page > 1 && accountReviewCount > 0,
-                            )
-                        }
-                        is Result.Success -> {
-                            pendingReviewsPage = 0
-                            reviewsPage = result.data.page
-                            reviewsTotalPages = result.data.totalPages
-                            val pageReviews = result.data.reviews.map {
-                                ReviewEntity(
-                                    id = it.id,
-                                    takerId = it.takerId,
-                                    clientId = it.clientId,
-                                    clientName = it.clientName,
-                                    rating = it.rating,
-                                    comment = it.comment,
-                                    createdAt = it.createdAt,
-                                )
-                            }
-                            accountReviews = if (result.data.page <= 1) {
-                                pageReviews
-                            } else {
-                                (accountReviews + pageReviews).distinctBy { it.id }
-                            }
-                            accountReviewCount = result.data.total
-                            profilePagerAdapter.submitReviews(accountReviews)
-                            profilePagerAdapter.setReviewsLoading(false)
-                        }
-                        is Result.Error -> {
-                            pendingReviewsPage = 0
-                            if (accountReviewCount == 0) {
-                                profilePagerAdapter.setReviewsError(result.message)
-                            } else {
-                                profilePagerAdapter.setReviewsLoading(false)
-                                toast(result.message)
-                            }
-                        }
-                    }
+                reviewsVm.reviews.observe(viewLifecycleOwner) { result ->
+                    renderAccountReviewsResult(result)
                 }
 
-                vm.trustStatusState.observe(viewLifecycleOwner) { result ->
+                trustVm.trustStatusState.observe(viewLifecycleOwner) { result ->
                     when (result) {
                         is Result.Success -> {
+                            if (!isCurrentTrustRequest("taker")) return@observe
                             stopAccountRefresh()
                             accountTakerTrust = trustWithLocalTakerPending(result.data.takerTrust)
                             renderSelfVerificationButton(accountTakerTrust)
                             renderVerificationPromptForTaker(accountTakerTrust)
+                            pendingTrustRole = null
+                            pendingTrustActorId = 0
                         }
-                        is Result.Error -> stopAccountRefresh()
+                        is Result.Error -> {
+                            if (isCurrentTrustRequest("taker")) {
+                                stopAccountRefresh()
+                                pendingTrustRole = null
+                                pendingTrustActorId = 0
+                            }
+                        }
                         Result.Loading -> Unit
                     }
                 }
-                vm.takerVerificationState.observe(viewLifecycleOwner) { result ->
+                trustVm.takerVerificationState.observe(viewLifecycleOwner) { result ->
                     when (result) {
                         is Result.Success -> {
                             pendingTakerVerificationSheet?.dismiss()
@@ -624,7 +600,7 @@ class ProfileFragment : Fragment() {
                             pendingTakerPortfolioLayout = null
                             renderSelfVerificationButton(accountTakerTrust)
                             renderVerificationPromptForTaker(accountTakerTrust)
-                            vm.fetchTrustStatus(takerId = session.getTakerActorId(), force = true)
+                            fetchAccountTrust(force = true)
                             toast(getString(R.string.taker_verification_submitted))
                         }
                         is Result.Error -> {
@@ -637,7 +613,7 @@ class ProfileFragment : Fragment() {
                         Result.Loading -> Unit
                     }
                 }
-                vm.verificationDocumentState.observe(viewLifecycleOwner) { result ->
+                trustVm.verificationDocumentState.observe(viewLifecycleOwner) { result ->
                     when (result) {
                         is Result.Success -> {
                             val oldTrust = accountTakerTrust
@@ -648,7 +624,7 @@ class ProfileFragment : Fragment() {
                             session.setTakerVerificationSubmissionPending(true, session.getTakerActorId())
                             renderSelfVerificationButton(accountTakerTrust)
                             renderVerificationPromptForTaker(accountTakerTrust)
-                            vm.fetchTrustStatus(takerId = session.getTakerActorId(), force = true)
+                            fetchAccountTrust(force = true)
                             toast(getString(R.string.verification_document_submitted))
                         }
                         is Result.Error -> toast(result.message)
@@ -656,7 +632,7 @@ class ProfileFragment : Fragment() {
                     }
                 }
 
-                vm.deletePostState.observe(viewLifecycleOwner) { result ->
+                postsVm.deletePostState.observe(viewLifecycleOwner) { result ->
                     when (result) {
                         is Result.Loading -> Unit
                         is Result.Success -> {
@@ -676,7 +652,7 @@ class ProfileFragment : Fragment() {
                     }
                 }
 
-                vm.updatePostState.observe(viewLifecycleOwner) { result ->
+                postsVm.updatePostState.observe(viewLifecycleOwner) { result ->
                     when (result) {
                         is Result.Loading -> Unit
                         is Result.Success -> {
@@ -691,7 +667,7 @@ class ProfileFragment : Fragment() {
                     }
                 }
 
-                vm.removeImageState.observe(viewLifecycleOwner) { result ->
+                imageVm.removeImageState.observe(viewLifecycleOwner) { result ->
                     when (result) {
                         is Result.Loading -> Unit
                         is Result.Success -> {
@@ -705,18 +681,27 @@ class ProfileFragment : Fragment() {
             } else if (session.isClient()) {
                 renderProfileImage(session.getProfileImageUrl(), session.getProfileThumbUrl())
                 b.tvClientAccountStatus.text = getString(R.string.client_account_panel_body)
-                vm.fetchTrustStatus(clientId = session.getClientActorId())
-                vm.trustStatusState.observe(viewLifecycleOwner) { result ->
+                fetchAccountTrust()
+                trustVm.trustStatusState.observe(viewLifecycleOwner) { result ->
                     when (result) {
                         is Result.Success -> {
+                            if (!isCurrentTrustRequest("client")) return@observe
                             stopAccountRefresh()
                             renderVerificationPromptForStudio(trustWithLocalStudioPending(result.data.studioTrust))
+                            pendingTrustRole = null
+                            pendingTrustActorId = 0
                         }
-                        is Result.Error -> stopAccountRefresh()
+                        is Result.Error -> {
+                            if (isCurrentTrustRequest("client")) {
+                                stopAccountRefresh()
+                                pendingTrustRole = null
+                                pendingTrustActorId = 0
+                            }
+                        }
                         Result.Loading -> Unit
                     }
                 }
-                vm.studioVerificationState.observe(viewLifecycleOwner) { result ->
+                trustVm.studioVerificationState.observe(viewLifecycleOwner) { result ->
                     when (result) {
                         is Result.Success -> {
                             pendingStudioVerificationSheet?.dismiss()
@@ -751,7 +736,7 @@ class ProfileFragment : Fragment() {
                         Result.Loading -> Unit
                     }
                 }
-                vm.verificationDocumentState.observe(viewLifecycleOwner) { result ->
+                trustVm.verificationDocumentState.observe(viewLifecycleOwner) { result ->
                     when (result) {
                         is Result.Success -> {
                             session.setStudioVerificationSubmissionPending(true, session.getClientActorId())
@@ -770,27 +755,33 @@ class ProfileFragment : Fragment() {
                         Result.Loading -> Unit
                     }
                 }
+                reviewsVm.reviews.observe(viewLifecycleOwner) { result ->
+                    renderAccountReviewsResult(result)
+                }
             }
-            vm.uploadImageState.observe(viewLifecycleOwner) { result ->
-                if (!session.isClient()) return@observe
+            imageVm.uploadImageState.observe(viewLifecycleOwner) { result ->
+                if (!isCurrentClientAccount(pendingClientAvatarActorId)) return@observe
                 when (result) {
                     is Result.Success -> {
                         pendingClientAvatarUri = null
+                        pendingClientAvatarActorId = 0
                         session.setSessionProfileImage(result.data.url, result.data.thumbUrl)
                         renderProfileImage(result.data.url, result.data.thumbUrl)
                         toast(getString(R.string.profile_photo_updated))
                     }
                     is Result.Error -> {
                         pendingClientAvatarUri = null
+                        pendingClientAvatarActorId = 0
                         renderProfileImage(session.getProfileImageUrl(), session.getProfileThumbUrl())
                         toast(getString(R.string.profile_photo_upload_failed, result.message))
                     }
                     Result.Loading -> Unit
                 }
             }
-            vm.accountPostActivityState.observe(viewLifecycleOwner) { result ->
+            postsVm.accountPostActivityState.observe(viewLifecycleOwner) { result ->
                 when (result) {
                     is Result.Loading -> {
+                        if (!isCurrentActivityRequest()) return@observe
                         val savedAppend = pendingSavedPage > 1 && accountSavedPosts.isNotEmpty()
                         val likedAppend = pendingLikedPage > 1 && accountLikedPosts.isNotEmpty()
                         if (pendingSavedPage > 0) {
@@ -801,6 +792,7 @@ class ProfileFragment : Fragment() {
                         }
                     }
                     is Result.Success -> {
+                        if (!isCurrentActivityRequest()) return@observe
                         when (result.data.collection) {
                             "saved" -> applySavedPostsPage(result.data)
                             "liked" -> applyLikedPostsPage(result.data)
@@ -811,10 +803,13 @@ class ProfileFragment : Fragment() {
                         }
                     }
                     is Result.Error -> {
+                        if (!isCurrentActivityRequest()) return@observe
                         val wasSavedInitial = pendingSavedPage == 1 && accountSavedPosts.isEmpty()
                         val wasLikedInitial = pendingLikedPage == 1 && accountLikedPosts.isEmpty()
                         pendingSavedPage = 0
                         pendingLikedPage = 0
+                        pendingActivityRole = null
+                        pendingActivityActorId = 0
                         if (wasSavedInitial) profilePagerAdapter.setSavedError(result.message) else profilePagerAdapter.setSavedLoading(false)
                         if (wasLikedInitial) profilePagerAdapter.setLikedError(result.message) else profilePagerAdapter.setLikedLoading(false)
                         if (!wasSavedInitial && !wasLikedInitial) toast(result.message)
@@ -906,7 +901,7 @@ class ProfileFragment : Fragment() {
             AppBarLayout.OnOffsetChangedListener { appBar, verticalOffset ->
                 val range = appBar.totalScrollRange.takeIf { it > 0 } ?: return@OnOffsetChangedListener
                 val progress = (-verticalOffset / range.toFloat()).coerceIn(0f, 1f)
-                val compactAlpha = ((progress - 0.45f) / 0.35f).coerceIn(0f, 1f)
+                ((progress - 0.45f) / 0.35f).coerceIn(0f, 1f)
                 val detailAlpha = (1f - progress * 2.2f).coerceIn(0f, 1f)
                 if (progress < 0.02f) profileHeaderTargetCollapsed = false
                 if (progress > 0.98f) profileHeaderTargetCollapsed = true
@@ -975,6 +970,161 @@ class ProfileFragment : Fragment() {
             if (session.isClient()) getString(R.string.client_account_default_name) else getString(R.string.account_title)
         }
 
+    private fun isCurrentTakerAccount(takerId: Int): Boolean =
+        _b != null && session.isTaker() && takerId > 0 && takerId == session.getTakerActorId()
+
+    private fun isCurrentClientAccount(clientId: Int): Boolean =
+        _b != null && session.isClient() && clientId > 0 && clientId == session.getClientActorId()
+
+    private fun isCurrentPostsRequest(): Boolean =
+        pendingPostsPage > 0 && pendingPostsTakerId > 0 && isCurrentTakerAccount(pendingPostsTakerId)
+
+    private fun isCurrentReviewsRequest(): Boolean =
+        pendingReviewsPage > 0 &&
+            pendingReviewsTakerId > 0 &&
+            pendingReviewsTakerId == session.getActiveActorId() &&
+            (session.isTaker() || session.isClient())
+
+    private fun isCurrentReviewsResult(data: ReviewsResult): Boolean =
+        when {
+            session.isTaker() -> data.takerId == session.getTakerActorId()
+            session.isClient() -> data.clientId == session.getClientActorId()
+            else -> false
+        }
+
+    private fun renderAccountReviewsResult(result: Result<ReviewsResult>) {
+        when (result) {
+            is Result.Loading -> {
+                if (!isCurrentReviewsRequest()) return
+                val page = pendingReviewsPage.takeIf { it > 0 } ?: 1
+                profilePagerAdapter.setReviewsLoading(
+                    loading = true,
+                    append = page > 1 && accountReviewCount > 0,
+                )
+            }
+            is Result.Success -> {
+                if (!isCurrentReviewsResult(result.data)) return
+                pendingReviewsPage = 0
+                pendingReviewsTakerId = 0
+                reviewsPage = result.data.page
+                reviewsTotalPages = result.data.totalPages
+                val pageReviews = result.data.reviews.map {
+                    ReviewEntity(
+                        id = it.id,
+                        takerId = it.takerId,
+                        clientId = it.clientId,
+                        clientName = it.clientName,
+                        rating = it.rating,
+                        comment = it.comment,
+                        createdAt = it.createdAt,
+                    )
+                }
+                accountReviews = if (result.data.page <= 1) {
+                    pageReviews
+                } else {
+                    (accountReviews + pageReviews).distinctBy { it.id }
+                }
+                accountReviewCount = result.data.total
+                profilePagerAdapter.submitReviews(accountReviews)
+                profilePagerAdapter.setReviewsLoading(false)
+            }
+            is Result.Error -> {
+                if (!isCurrentReviewsRequest()) return
+                pendingReviewsPage = 0
+                pendingReviewsTakerId = 0
+                if (accountReviewCount == 0) {
+                    profilePagerAdapter.setReviewsError(result.message)
+                } else {
+                    profilePagerAdapter.setReviewsLoading(false)
+                    toast(result.message)
+                }
+            }
+        }
+    }
+
+    private fun isCurrentActivityRequest(): Boolean =
+        _b != null &&
+            (pendingSavedPage > 0 || pendingLikedPage > 0) &&
+            pendingActivityRole == session.getRole() &&
+            pendingActivityActorId > 0 &&
+            pendingActivityActorId == session.getActiveActorId()
+
+    private fun isCurrentTrustRequest(role: String): Boolean =
+        _b != null &&
+            pendingTrustRole == role &&
+            pendingTrustActorId > 0 &&
+            pendingTrustActorId == session.getActiveActorId()
+
+    private fun fetchAccountTrust(force: Boolean = false) {
+        pendingTrustRole = session.getRole()
+        pendingTrustActorId = session.getActiveActorId()
+        when {
+            session.isTaker() -> trustVm.fetchTrustStatus(takerId = session.getTakerActorId(), force = force)
+            session.isClient() -> trustVm.fetchTrustStatus(clientId = session.getClientActorId(), force = force)
+        }
+    }
+
+    private fun syncAccountShellForCurrentSession(force: Boolean = false) {
+        if (_b == null) return
+        val role = session.getRole()
+        val actorId = session.getActiveActorId()
+        val accountChanged = force || role != renderedAccountRole || actorId != renderedAccountActorId
+        renderedAccountRole = role
+        renderedAccountActorId = actorId
+
+        b.tvName.text = accountDisplayName()
+        b.tvHandle.text = session.getUserPhone().ifBlank { session.getUserEmail() }
+        renderServiceChips(listOf(session.getRoleLabel()))
+        b.btnAddPost.isVisible = session.isTaker()
+        b.btnVerifySelf.isVisible = session.isTaker()
+        b.statsPanel.isVisible = session.isTaker()
+        val profilePages = when {
+            session.isTaker() -> ProfilePagerAdapter.ProfilePage.values().toList()
+            session.isClient() -> listOf(
+                ProfilePagerAdapter.ProfilePage.SAVED,
+                ProfilePagerAdapter.ProfilePage.LIKED,
+                ProfilePagerAdapter.ProfilePage.REVIEWS,
+            )
+            else -> emptyList()
+        }
+        profilePagerAdapter.setPages(profilePages)
+        val showProfilePages = profilePages.isNotEmpty()
+        b.profileTabs.isVisible = showProfilePages
+        b.profilePager.isVisible = showProfilePages
+        b.clientAccountPanel.isVisible = false
+
+        if (!accountChanged) return
+
+        accountPosts = emptyList()
+        accountSavedPosts = emptyList()
+        accountLikedPosts = emptyList()
+        accountReviews = emptyList()
+        accountReviewCount = 0
+        savedTotal = 0
+        accountTakerTrust = null
+        accountStudioTrust = null
+        accountTakerSocialUrl = null
+        accountTakerPortfolioUrl = null
+        resetPostPagination()
+        resetAccountActivityPagination()
+        resetReviewPagination()
+        pendingActivityRole = null
+        pendingActivityActorId = 0
+        pendingTrustRole = null
+        pendingTrustActorId = 0
+        renderEmptyStats()
+        profilePagerAdapter.submitPosts(emptyList())
+        profilePagerAdapter.submitReviews(emptyList())
+        profilePagerAdapter.submitCollections(emptyList(), emptyList())
+        hideAccountInlineError()
+        b.cardVerificationPrompt.isVisible = false
+        if (session.isClient()) {
+            renderProfileImage(session.getProfileImageUrl(), session.getProfileThumbUrl())
+        } else {
+            renderProfileImage(null, null)
+        }
+    }
+
     private fun renderProfileImage(profileImageUrl: String?, profileThumbUrl: String?) {
         val full = profileImageUrl?.takeIf { it.isNotBlank() } ?: profileThumbUrl?.takeIf { it.isNotBlank() }
         val thumb = profileThumbUrl?.takeIf { it.isNotBlank() && it != profileImageUrl }
@@ -1012,9 +1162,9 @@ class ProfileFragment : Fragment() {
         
         b.btnVerifySelf.isVisible = !verified || !hasNetworkForFreshData
         b.ivAccountVerifiedTick.isVisible = verified && hasNetworkForFreshData
-        val icon = if (verified && hasNetworkForFreshData) R.drawable.ic_check_circle else 0
+        if (verified && hasNetworkForFreshData) R.drawable.ic_check_circle else 0
         b.tvName.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
-        val tint = if (verified && hasNetworkForFreshData) ColorStateList.valueOf(
+        if (verified && hasNetworkForFreshData) ColorStateList.valueOf(
             MaterialColors.getColor(b.root, com.google.android.material.R.attr.colorPrimary)
         ) else null
 
@@ -1089,7 +1239,7 @@ class ProfileFragment : Fragment() {
 
         val stage = serverTrust?.stage?.lowercase().orEmpty()
         val hasServerPending = stage == "pending" || studioPendingDocuments(serverTrust).isNotEmpty()
-        if (hasServerPending || stage in setOf("verified", "trusted")) {
+        if (hasServerPending || stage in setOf("business_verified", "verified", "trusted")) {
             if (!pendingStudioBusinessSubmissionPending && !pendingStudioOwnerAadhaarSubmissionPending) {
                 session.setStudioVerificationSubmissionPending(false, clientId)
             }
@@ -1153,8 +1303,9 @@ class ProfileFragment : Fragment() {
         val rejected = studioRejectedDocuments(trust)
         val pendingDocs = studioPendingDocuments(trust)
         val requiredDocs = studioRequiredDocuments(trust)
-        val verified = trust?.stage?.lowercase() in setOf("verified", "trusted", "pro_verified")
+        val verified = canBook || trust?.stage?.lowercase() in setOf("business_verified", "verified", "trusted", "pro_verified")
         b.ivAccountVerifiedTick.isVisible = verified
+        b.clientAccountPanel.isVisible = false
         // b.tvCompactName.compoundDrawablePadding = resources.getDimensionPixelSize(R.dimen.spacing_xs)
         // b.tvCompactName.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (canBook) R.drawable.ic_check_circle else 0, 0)
         /* b.tvCompactName.compoundDrawableTintList = if (canBook) {
@@ -1405,7 +1556,7 @@ class ProfileFragment : Fragment() {
         val existingLink = listOfNotNull(accountTakerPortfolioUrl, accountTakerSocialUrl)
             .firstOrNull { it.isNotBlank() }
 
-        val intent = android.content.Intent(requireContext(), com.photoconnect.ui.activities.VerificationActivity::class.java).apply {
+        val intent = Intent(requireContext(), com.photoconnect.ui.activities.VerificationActivity::class.java).apply {
             putExtra("ROLE", "taker")
             putExtra("NEEDS_PORTFOLIO", needsPortfolio)
             putExtra("NEEDS_AADHAAR", needsAadhaar)
@@ -1431,7 +1582,7 @@ class ProfileFragment : Fragment() {
             return
         }
 
-        val intent = android.content.Intent(requireContext(), com.photoconnect.ui.activities.VerificationActivity::class.java).apply {
+        val intent = Intent(requireContext(), com.photoconnect.ui.activities.VerificationActivity::class.java).apply {
             putExtra("ROLE", "studio")
             putExtra("NEEDS_BUSINESS", needsBusiness)
             putExtra("NEEDS_OWNER_AADHAAR", needsOwnerAadhaar)
@@ -1532,7 +1683,7 @@ class ProfileFragment : Fragment() {
             .setMessage(R.string.remove_profile_photo_message)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.remove_photo) { _, _ ->
-                vm.removeProfileImage(session.getTakerActorId())
+                imageVm.removeProfileImage(session.getTakerActorId())
             }
             .show()
     }
@@ -1625,6 +1776,10 @@ class ProfileFragment : Fragment() {
                 sheet.btnThemeDark.id -> SessionManager.THEME_DARK
                 else -> SessionManager.THEME_SYSTEM
             }
+            val bottomNav = activity?.findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(
+                if (session.isTaker()) R.id.bottomNavTaker else R.id.bottomNav
+            )
+            bottomNav?.let { session.saveLastBottomNavItem(it.selectedItemId) }
             session.setDarkMode(mode)
             dialog.dismiss()
         }
@@ -1662,23 +1817,23 @@ class ProfileFragment : Fragment() {
         val labels = languages.map { AppLocaleManager.getPickerLabel(requireContext(), it) }
         val currentTag = session.getAppLanguageTag()
 
-        val bottomSheet = com.google.android.material.bottomsheet.BottomSheetDialog(requireContext())
+        val bottomSheet = BottomSheetDialog(requireContext())
         val view = layoutInflater.inflate(R.layout.bottom_sheet_language_picker, null)
         bottomSheet.setContentView(view)
 
-        val rv = view.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.rvLanguages)
+        val rv = view.findViewById<RecyclerView>(R.id.rvLanguages)
         val searchView = view.findViewById<androidx.appcompat.widget.SearchView>(R.id.searchLanguage)
 
-        val adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+        val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             var filteredLanguages = languages
             var filteredLabels = labels
 
-            override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): androidx.recyclerview.widget.RecyclerView.ViewHolder {
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
                 val v = layoutInflater.inflate(R.layout.item_language_picker, parent, false)
-                return object : androidx.recyclerview.widget.RecyclerView.ViewHolder(v) {}
+                return object : RecyclerView.ViewHolder(v) {}
             }
 
-            override fun onBindViewHolder(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder, position: Int) {
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
                 val lang = filteredLanguages[position]
                 val label = filteredLabels[position]
                 val tv = holder.itemView.findViewById<android.widget.TextView>(R.id.tvLanguageName)
@@ -1741,11 +1896,7 @@ class ProfileFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         if (_b != null && session.isLoggedIn() && !session.isGuest()) {
-            b.tvName.text = accountDisplayName()
-            b.tvHandle.text = session.getUserPhone().ifBlank { session.getUserEmail() }
-            if (session.isClient()) {
-                renderProfileImage(session.getProfileImageUrl(), session.getProfileThumbUrl())
-            }
+            syncAccountShellForCurrentSession()
         }
         if (session.isTaker()) {
             PostUploadWorker.resumePendingUploads(requireContext())
@@ -1820,7 +1971,11 @@ class ProfileFragment : Fragment() {
 
     private fun refreshAccount() {
         lastAccountRefreshAt = System.currentTimeMillis()
+        syncAccountShellForCurrentSession()
         if (session.isTaker()) {
+            resetAccountActivityPagination()
+            loadAccountActivityPage(collection = null, page = 1, forceNetwork = true)
+        } else if (session.isClient()) {
             resetAccountActivityPagination()
             loadAccountActivityPage(collection = null, page = 1, forceNetwork = true)
         }
@@ -1829,12 +1984,15 @@ class ProfileFragment : Fragment() {
             loadPostsPage(1, forceNetwork = true)
             resetReviewPagination()
             accountReviews = emptyList()
-            vm.fetchTakerProfile(session.getTakerActorId(), force = true)
-            vm.fetchTrustStatus(takerId = session.getTakerActorId(), force = true)
+            profileVm.fetchTakerProfile(session.getTakerActorId(), force = true)
+            fetchAccountTrust(force = true)
             loadReviewsPage(1, forceNetwork = true)
             renderPendingUploads()
         } else if (session.isClient()) {
-            vm.fetchTrustStatus(clientId = session.getClientActorId(), force = true)
+            fetchAccountTrust(force = true)
+            resetReviewPagination()
+            accountReviews = emptyList()
+            loadReviewsPage(1, forceNetwork = true)
         } else {
             resetPostPagination()
             resetReviewPagination()
@@ -1851,6 +2009,7 @@ class ProfileFragment : Fragment() {
         postsPage = 0
         postsTotalPages = 1
         pendingPostsPage = 0
+        pendingPostsTakerId = 0
     }
 
     private fun resetAccountActivityPagination() {
@@ -1860,23 +2019,27 @@ class ProfileFragment : Fragment() {
         likedPage = 0
         likedTotalPages = 1
         pendingLikedPage = 0
+        pendingActivityRole = null
+        pendingActivityActorId = 0
     }
 
     private fun resetReviewPagination() {
         reviewsPage = 0
         reviewsTotalPages = 1
         pendingReviewsPage = 0
+        pendingReviewsTakerId = 0
     }
 
     private fun loadPostsPage(page: Int, forceNetwork: Boolean = false) {
         if (!session.isTaker() || pendingPostsPage > 0) return
         if (page > 1 && postsPage >= postsTotalPages) return
+        pendingPostsTakerId = session.getTakerActorId()
         pendingPostsPage = page
         profilePagerAdapter.setPostsLoading(
             loading = true,
             append = page > 1 && accountPosts.isNotEmpty(),
         )
-        vm.fetchTakerPosts(
+        postsVm.fetchTakerPosts(
             takerId = session.getTakerActorId(),
             viewerRole = session.getRole(),
             viewerId = session.getTakerActorId(),
@@ -1895,6 +2058,8 @@ class ProfileFragment : Fragment() {
 
         pendingSavedPage = if (normalizedCollection == null || normalizedCollection == "saved") page else 0
         pendingLikedPage = if (normalizedCollection == null || normalizedCollection == "liked") page else 0
+        pendingActivityRole = session.getRole()
+        pendingActivityActorId = session.getActiveActorId()
         if (pendingSavedPage > 0) {
             profilePagerAdapter.setSavedLoading(
                 loading = true,
@@ -1907,7 +2072,7 @@ class ProfileFragment : Fragment() {
                 append = page > 1 && accountLikedPosts.isNotEmpty(),
             )
         }
-        vm.fetchAccountPostActivity(
+        postsVm.fetchAccountPostActivity(
             actorRole = session.getRole(),
             actorId = session.getActiveActorId(),
             collection = normalizedCollection,
@@ -1918,14 +2083,19 @@ class ProfileFragment : Fragment() {
     }
 
     private fun loadReviewsPage(page: Int, forceNetwork: Boolean = false) {
-        if (!session.isTaker() || pendingReviewsPage > 0) return
+        if ((!session.isTaker() && !session.isClient()) || pendingReviewsPage > 0) return
         if (page > 1 && reviewsPage >= reviewsTotalPages) return
+        pendingReviewsTakerId = session.getActiveActorId()
         pendingReviewsPage = page
         profilePagerAdapter.setReviewsLoading(
             loading = true,
             append = page > 1 && accountReviewCount > 0,
         )
-        vm.fetchReviews(session.getTakerActorId(), page = page, limit = ACCOUNT_REVIEW_PAGE_SIZE, force = forceNetwork)
+        if (session.isTaker()) {
+            reviewsVm.fetchReviews(session.getTakerActorId(), page = page, limit = ACCOUNT_REVIEW_PAGE_SIZE, force = forceNetwork)
+        } else {
+            reviewsVm.fetchStudioReviews(session.getClientActorId(), page = page, limit = ACCOUNT_REVIEW_PAGE_SIZE, force = forceNetwork)
+        }
     }
 
     private fun loadMoreAccountPage(page: ProfilePagerAdapter.ProfilePage) {
@@ -1954,6 +2124,7 @@ class ProfileFragment : Fragment() {
         }
         // b.tvSavedCount.text = savedTotal.toString()
         profilePagerAdapter.submitSavedPosts(accountSavedPosts)
+        clearCompletedAccountActivityRequest()
     }
 
     private fun applyLikedPostsPage(data: com.photoconnect.model.AccountPostActivityResult) {
@@ -1967,6 +2138,14 @@ class ProfileFragment : Fragment() {
             (accountLikedPosts + data.likedPosts).distinctBy { it.id }
         }
         profilePagerAdapter.submitLikedPosts(accountLikedPosts)
+        clearCompletedAccountActivityRequest()
+    }
+
+    private fun clearCompletedAccountActivityRequest() {
+        if (pendingSavedPage == 0 && pendingLikedPage == 0) {
+            pendingActivityRole = null
+            pendingActivityActorId = 0
+        }
     }
 
     private fun renderPendingUploads(): List<TakerPost> {
@@ -2097,7 +2276,7 @@ class ProfileFragment : Fragment() {
             .setPositiveButton(R.string.delete) { _, _ ->
                 pendingDeletedPostId = post.id
                 profilePagerAdapter.setDeletingPostIds(setOf(post.id))
-                vm.deleteTakerPost(session.getTakerActorId(), post.id)
+                postsVm.deleteTakerPost(session.getTakerActorId(), post.id)
             }
             .show()
     }

@@ -1,6 +1,6 @@
-# PhotoConnect
+# TakerConnect
 
-PhotoConnect is an Android + PHP + MySQL project for connecting takers (photographers, videographers, drone operators, LED wall providers) with clients who want to search, review availability, and book services quickly.
+TakerConnect is an Android + PHP + MySQL project for connecting takers (photographers, videographers, drone operators, LED wall providers) with clients who want to search, review availability, and book services quickly.
 
 ## Project Structure
 
@@ -69,7 +69,7 @@ mysql -u root -p photoconnect < database/migrations/2026_04_22_booking_status_lo
 
 Upload the contents of `php_api/` to:
 
-`https://supriyadigitals.store/phpapp/`
+`https://takerconnect.dpdns.org/phpapp/`
 
 Before uploading, review `php_api/config.php` and confirm:
 
@@ -89,7 +89,7 @@ The project already includes:
 
 - Gradle wrapper
 - Java runtime pinning for Android Studio JBR
-- `BASE_URL = "https://supriyadigitals.store/phpapp/"`
+- `BASE_URL = "https://takerconnect.dpdns.org/phpapp/"`
 - `API_KEY` in `BuildConfig`
 
 Build from Android Studio or terminal:

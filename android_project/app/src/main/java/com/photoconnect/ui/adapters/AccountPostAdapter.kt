@@ -82,13 +82,21 @@ class AccountPostAdapter(
             val deleting = deletingPostIds.contains(post.id)
             val full = post.coverImageUrl
             val thumb = post.coverThumbUrl
-            Glide.with(ctx)
-                .load(thumb ?: full)
+            val mainRequest = Glide.with(ctx)
+                .load(full ?: thumb)
                 .placeholder(R.drawable.ic_person_placeholder)
                 .error(R.drawable.ic_person_placeholder)
                 .diskCacheStrategy(DiskCacheStrategy.ALL)
                 .centerCrop()
-                .into(b.ivCover)
+            if (!full.isNullOrBlank() && !thumb.isNullOrBlank() && thumb != full) {
+                val thumbRequest = Glide.with(ctx)
+                    .load(thumb)
+                    .diskCacheStrategy(DiskCacheStrategy.ALL)
+                    .centerCrop()
+                mainRequest.thumbnail(thumbRequest).into(b.ivCover)
+            } else {
+                mainRequest.into(b.ivCover)
+            }
 
             if (deleting) {
                 b.tvLikes.text = post.likeCount.toString()

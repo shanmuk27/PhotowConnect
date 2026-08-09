@@ -206,6 +206,11 @@ private data class PreparedUploadDocument(
     val extension: String,
 )
 
+private data class PreparedPostUploadImage(
+    val uri: Uri,
+    val extension: String = ".jpg",
+)
+
 private fun uriSizeBytes(context: Context, uri: Uri): Long =
     context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
         descriptor.length.takeIf { it >= 0 }
@@ -241,8 +246,8 @@ private fun prepareVerificationDocumentForUpload(context: Context, uri: Uri): Pr
         val targetFile = File(dir, "verification_${System.currentTimeMillis()}.jpg")
         var finalFile: File? = null
 
-        while (maxSide >= 900) {
-            for (quality in listOf(88, 82, 76, 70, 64, 58, 52)) {
+        while (maxSide >= 520) {
+            for (quality in listOf(86, 80, 74, 68, 62, 56, 50, 44, 38)) {
                 FileOutputStream(targetFile).use { out ->
                     working.compress(Bitmap.CompressFormat.JPEG, quality, out)
                 }
@@ -254,8 +259,8 @@ private fun prepareVerificationDocumentForUpload(context: Context, uri: Uri): Pr
             if (finalFile != null) break
 
             val scale = 0.82f
-            val nextWidth = (working.width * scale).toInt().coerceAtLeast(700)
-            val nextHeight = (working.height * scale).toInt().coerceAtLeast(700)
+            val nextWidth = (working.width * scale).toInt().coerceAtLeast(480)
+            val nextHeight = (working.height * scale).toInt().coerceAtLeast(480)
             if (nextWidth >= working.width || nextHeight >= working.height) break
             val resized = Bitmap.createScaledBitmap(working, nextWidth, nextHeight, true)
             if (working != bitmap) working.recycle()
@@ -268,6 +273,10 @@ private fun prepareVerificationDocumentForUpload(context: Context, uri: Uri): Pr
         if (compressed.length() <= 0L || compressed.length() > VERIFICATION_MAX_UPLOAD_BYTES) {
             compressed.delete()
             throw IOException("Could not reduce verification image below 5 MB. Please retake it with the document filling the frame.")
+        }
+        if (compressed.length() > VERIFICATION_SAFE_UPLOAD_BYTES) {
+            compressed.delete()
+            throw IOException("Verification image is ${formatUploadBytes(compressed.length())}; required under ${formatUploadBytes(VERIFICATION_SAFE_UPLOAD_BYTES)} after compression.")
         }
         return PreparedUploadDocument(Uri.fromFile(compressed), ".jpg")
     } finally {
@@ -298,7 +307,83 @@ private fun decodeVerificationBitmap(context: Context, uri: Uri): Bitmap? {
 }
 
 private const val VERIFICATION_MAX_UPLOAD_BYTES = 5L * 1024L * 1024L
-private const val VERIFICATION_SAFE_UPLOAD_BYTES = 4_800_000L
+private const val VERIFICATION_SAFE_UPLOAD_BYTES = 1_600_000L
+private const val POST_TOTAL_SAFE_UPLOAD_BYTES = 1_600_000L
+private const val POST_IMAGE_MAX_UPLOAD_BYTES = 650_000L
+private const val POST_IMAGE_MIN_UPLOAD_BYTES = 95_000L
+
+private fun postImageTargetBytes(imageCount: Int): Long {
+    val safeCount = imageCount.coerceAtLeast(1)
+    return (POST_TOTAL_SAFE_UPLOAD_BYTES / safeCount)
+        .coerceAtMost(POST_IMAGE_MAX_UPLOAD_BYTES)
+        .coerceAtLeast(POST_IMAGE_MIN_UPLOAD_BYTES)
+}
+
+private fun preparePostImageForUpload(
+    context: Context,
+    uri: Uri,
+    index: Int,
+    imageCount: Int,
+): PreparedPostUploadImage {
+    val bitmap = decodeVerificationBitmap(context, uri)
+        ?: throw IOException("Could not prepare image ${index + 1}. Please choose another photo.")
+    try {
+        val dir = File(context.cacheDir, "post_uploads").apply { mkdirs() }
+        dir.listFiles()?.forEach { file ->
+            if (System.currentTimeMillis() - file.lastModified() > 24 * 60 * 60 * 1000L) {
+                file.delete()
+            }
+        }
+
+        val targetBytes = postImageTargetBytes(imageCount)
+        val targetFile = File(dir, "post_${System.currentTimeMillis()}_${index + 1}.jpg")
+        var working = bitmap
+        var maxSide = maxOf(working.width, working.height)
+        var compressed = false
+
+        while (maxSide >= 520 && !compressed) {
+            for (quality in listOf(86, 80, 74, 68, 62, 56, 50, 44, 38)) {
+                FileOutputStream(targetFile).use { out ->
+                    working.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                }
+                if (targetFile.length() in 1..targetBytes) {
+                    compressed = true
+                    break
+                }
+            }
+            if (compressed) break
+
+            val scale = 0.82f
+            val nextWidth = (working.width * scale).toInt().coerceAtLeast(480)
+            val nextHeight = (working.height * scale).toInt().coerceAtLeast(480)
+            if (nextWidth >= working.width || nextHeight >= working.height) break
+            val resized = Bitmap.createScaledBitmap(working, nextWidth, nextHeight, true)
+            if (working != bitmap) working.recycle()
+            working = resized
+            maxSide = maxOf(working.width, working.height)
+        }
+
+        if (working != bitmap) working.recycle()
+        if (targetFile.length() <= 0L) {
+            throw IOException("Could not reduce image ${index + 1}. Please choose another photo.")
+        }
+        if (targetFile.length() > targetBytes) {
+            throw IOException("Image ${index + 1} is ${formatUploadBytes(targetFile.length())}; required under ${formatUploadBytes(targetBytes)} after compression.")
+        }
+        return PreparedPostUploadImage(Uri.fromFile(targetFile))
+    } finally {
+        bitmap.recycle()
+    }
+}
+
+private fun formatUploadBytes(bytes: Long): String =
+    if (bytes >= 1024L * 1024L) {
+        val value = bytes.toDouble() / (1024.0 * 1024.0)
+        String.format(java.util.Locale.US, "%.2f MB", value)
+    } else {
+        val value = bytes.toDouble() / 1024.0
+        String.format(java.util.Locale.US, "%.0f KB", value)
+    }
 
 @Singleton
 class AuthRepository @Inject constructor(private val api: PhotoConnectApiService) {
@@ -336,13 +421,18 @@ class AuthRepository @Inject constructor(private val api: PhotoConnectApiService
         withContext(Dispatchers.IO) { safe<SendOtpData> { api.sendOtp(SendOtpRequest(phone, purpose)) } }
     suspend fun verifyOtp(phone: String, otp: String): Result<OtpVerificationData> =
         withContext(Dispatchers.IO) { safe<OtpVerificationData> { api.verifyOtp(VerifyOtpRequest(phone, otp)) } }
-    suspend fun sendEmailOtp(email: String, purpose: String = "registration") =
-        withContext(Dispatchers.IO) { safe { api.sendEmailOtp(SendEmailOtpRequest(email, purpose)) } }
+    suspend fun sendEmailOtp(email: String, purpose: String = "registration"): Result<SendOtpData> =
+        withContext(Dispatchers.IO) { safe<SendOtpData> { api.sendEmailOtp(SendEmailOtpRequest(email, purpose)) } }
     suspend fun verifyEmailOtp(email: String, otp: String): Result<OtpVerificationData> =
         withContext(Dispatchers.IO) { safe<OtpVerificationData> { api.verifyEmailOtp(VerifyEmailOtpRequest(email, otp)) } }
-    suspend fun resetPassword(identity: String, otp: String, newPassword: String): Result<ResetPasswordData> =
+    suspend fun resetPassword(
+        identity: String,
+        otp: String,
+        newPassword: String,
+        phoneVerificationToken: String? = null,
+    ): Result<ResetPasswordData> =
         withContext(Dispatchers.IO) {
-            safe { api.resetPassword(ResetPasswordRequest(identity, otp, newPassword)) }
+            safe { api.resetPassword(ResetPasswordRequest(identity, otp, newPassword, phoneVerificationToken)) }
         }
 }
 
@@ -520,24 +610,23 @@ class TakerRepository @Inject constructor(
         safe { api.updateClientProfile(r) }
     }
 
+    suspend fun submitUserReport(r: SubmitUserReportRequest): Result<IdData> = withContext(Dispatchers.IO) {
+        safe { api.submitUserReport(r) }
+    }
+
     suspend fun uploadProfileImage(
         takerId: Int,
         scope: String,
         imageUri: Uri,
         context: Context
-    ): Result<com.photoconnect.model.ProfileImageData> = withContext(Dispatchers.IO) {
+    ): Result<ProfileImageData> = withContext(Dispatchers.IO) {
         try {
-            val mimeType = context.contentResolver.getType(imageUri) ?: "image/jpeg"
-            val ext = when (mimeType) {
-                "image/png"  -> ".png"
-                "image/webp" -> ".webp"
-                else         -> ".jpg"
-            }
+            val prepared = preparePostImageForUpload(context, imageUri, 0, 1)
 
             val textPlain   = "text/plain".toMediaTypeOrNull()
             val takerIdBody = takerId.toString().toRequestBody(textPlain)
             val scopeBody   = scope.toRequestBody(textPlain)
-            val imagePart   = buildImagePart(context, "image", "profile$ext", imageUri)
+            val imagePart   = buildImagePart(context, "image", "profile${prepared.extension}", prepared.uri)
 
             safe { api.uploadProfileImage(takerIdBody, scopeBody, imagePart) }
         } catch (e: Exception) {
@@ -549,11 +638,12 @@ class TakerRepository @Inject constructor(
         clientId: Int,
         imageUri: Uri,
         context: Context
-    ): Result<com.photoconnect.model.ProfileImageData> = withContext(Dispatchers.IO) {
+    ): Result<ProfileImageData> = withContext(Dispatchers.IO) {
         try {
             val textPlain = "text/plain".toMediaTypeOrNull()
             val clientIdBody = clientId.toString().toRequestBody(textPlain)
-            val imagePart = buildImagePart(context, "image", "client_profile${extensionForUri(context, imageUri)}", imageUri)
+            val prepared = preparePostImageForUpload(context, imageUri, 0, 1)
+            val imagePart = buildImagePart(context, "image", "client_profile${prepared.extension}", prepared.uri)
             safe { api.uploadClientProfileImage(clientIdBody, imagePart) }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Upload failed")
@@ -574,14 +664,8 @@ class TakerRepository @Inject constructor(
         context: Context
     ): Result<PortfolioSample> = withContext(Dispatchers.IO) {
         try {
-            val mimeType = context.contentResolver.getType(imageUri) ?: "image/jpeg"
-            val ext = when (mimeType) {
-                "image/png" -> ".png"
-                "image/webp" -> ".webp"
-                else -> ".jpg"
-            }
-
-            val imagePart = buildImagePart(context, "image", "portfolio$ext", imageUri)
+            val prepared = preparePostImageForUpload(context, imageUri, 0, 1)
+            val imagePart = buildImagePart(context, "image", "portfolio${prepared.extension}", prepared.uri)
             safe { api.uploadPortfolioSample(takerId, caption?.ifBlank { null }, imagePart) }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Upload failed")
@@ -615,13 +699,8 @@ class TakerRepository @Inject constructor(
             val takerIdBody = takerId.toString().toRequestBody(textPlain)
             val captionBody = (caption?.trim().orEmpty()).toRequestBody(textPlain)
             val imageParts = imageUris.mapIndexed { index, imageUri ->
-                val mimeType = context.contentResolver.getType(imageUri) ?: "image/jpeg"
-                val ext = when (mimeType) {
-                    "image/png" -> ".png"
-                    "image/webp" -> ".webp"
-                    else -> ".jpg"
-                }
-                buildImagePart(context, "images[]", "post_${index + 1}$ext", imageUri)
+                val prepared = preparePostImageForUpload(context, imageUri, index, imageUris.size)
+                buildImagePart(context, "images[]", "post_${index + 1}${prepared.extension}", prepared.uri)
             }
 
             safe { api.uploadTakerPost(takerIdBody, captionBody, null, null, null, imageParts) }
@@ -750,14 +829,8 @@ class TakerRepository @Inject constructor(
             safe {
                 val textPlain = "text/plain".toMediaTypeOrNull()
                 val imageParts = newImageUris.mapIndexed { index, imageUri ->
-                    val mimeType = normalizedImageMimeType(context, imageUri)
-                    val ext = when (mimeType) {
-                        "image/png" -> ".png"
-                        "image/webp" -> ".webp"
-                        "image/heic" -> ".heic"
-                        else -> ".jpg"
-                    }
-                    buildImagePart(context, "images[]", "post_edit_${index + 1}$ext", imageUri)
+                    val prepared = preparePostImageForUpload(context, imageUri, index, newImageUris.size)
+                    buildImagePart(context, "images[]", "post_edit_${index + 1}${prepared.extension}", prepared.uri)
                 }
                 api.updateTakerPost(
                     takerId = takerId.toString().toRequestBody(textPlain),
@@ -772,6 +845,11 @@ class TakerRepository @Inject constructor(
     suspend fun deleteTakerAccount(takerId: Int): Result<DeleteData> =
         withContext(Dispatchers.IO) {
             safe { api.deleteTakerAccount(DeleteTakerAccountRequest(takerId)) }
+        }
+
+    suspend fun deleteClientAccount(clientId: Int): Result<DeleteData> =
+        withContext(Dispatchers.IO) {
+            safe { api.deleteClientAccount(DeleteClientAccountRequest(clientId)) }
         }
 }
 
@@ -1454,6 +1532,11 @@ class ReviewRepository @Inject constructor(
             }
 
             safe { api.getReviews(takerId, page = page, limit = limit, cacheBust = cacheBust) }
+        }
+
+    suspend fun fetchStudio(clientId: Int, page: Int = 1, limit: Int = 10, cacheBust: Long? = null): Result<ReviewsResult> =
+        withContext(Dispatchers.IO) {
+            safe { api.getStudioReviews(clientId, page = page, limit = limit, cacheBust = cacheBust) }
         }
 
     suspend fun add(r: AddReviewRequest) = withContext(Dispatchers.IO) { safe { api.addReview(r) } }

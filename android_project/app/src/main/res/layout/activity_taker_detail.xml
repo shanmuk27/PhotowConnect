@@ -75,7 +75,20 @@
                         android:contentDescription="@string/favorite_taker"
                         android:padding="10dp"
                         android:src="@drawable/ic_favorite_outline"
-                        app:tint="?attr/colorOnSurface" />
+                        app:tint="@android:color/white" />
+
+                    <ImageButton
+                        android:id="@+id/btnReportTaker"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_toStartOf="@id/btnFavorite"
+                        android:layout_marginEnd="8dp"
+                        android:layout_centerVertical="true"
+                        android:background="@drawable/bg_toolbar_button_solid"
+                        android:contentDescription="@string/report_taker"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_report"
+                        app:tint="@android:color/white" />
                 </RelativeLayout>
             </com.google.android.material.appbar.MaterialToolbar>
         </com.google.android.material.appbar.CollapsingToolbarLayout>
@@ -334,7 +347,7 @@
                         android:padding="12dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_instagram"
-                        app:tint="#E1306C" />
+                        app:tint="?attr/colorPrimary" />
 
                     <ImageButton
                         android:id="@+id/btnYoutube"
@@ -345,7 +358,7 @@
                         android:padding="12dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_youtube"
-                        app:tint="#FF0000" />
+                        app:tint="?attr/colorError" />
 
                     <ImageButton
                         android:id="@+id/btnPortfolio"

@@ -18,5 +18,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "PhotoConnect"
+rootProject.name = "TakerConnect"
 include(":app")

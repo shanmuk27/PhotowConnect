@@ -30,7 +30,7 @@ class HeroImagePagerAdapter : RecyclerView.Adapter<HeroImagePagerAdapter.VH>() {
 
     override fun onBindViewHolder(holder: VH, position: Int) = holder.bind(items[position])
 
-    inner class VH(private val b: ItemHeroImageBinding) : RecyclerView.ViewHolder(b.root) {
+    class VH(private val b: ItemHeroImageBinding) : RecyclerView.ViewHolder(b.root) {
         fun bind(img: HeroImage) {
             val ctx = b.root.context
             val full = img.fullUrl?.takeIf { it.isNotBlank() }

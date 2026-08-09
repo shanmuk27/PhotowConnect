@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glassmorphism card dark mode: semi-transparent navy surface with subtle rim -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Soft shadow layer -->
+    <item
+        android:left="2dp"
+        android:top="4dp"
+        android:right="2dp"
+        android:bottom="0dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#28000000" />
+            <corners android:radius="28dp" />
+        </shape>
+    </item>
+    <!-- Glass surface -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#CC0C1526" />
+            <stroke android:width="1dp" android:color="#261E2D42" />
+            <corners android:radius="28dp" />
+        </shape>
+    </item>
+</layer-list>

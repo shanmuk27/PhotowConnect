@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark mode: bright orange text when checked (readable on dark container), muted on surface otherwise -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true" android:color="@color/md_theme_dark_secondary" />
+    <item android:color="@color/md_theme_dark_onSurfaceVariant" />
+</selector>

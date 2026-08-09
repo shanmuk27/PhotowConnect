@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Neumorphism card dark mode -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Dark shadow (bottom-right) -->
+    <item android:left="4dp" android:top="4dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#44020810" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <!-- Light highlight (top-left) -->
+    <item android:right="4dp" android:bottom="4dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#18162032" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <!-- Surface -->
+    <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#0C1526" />
+            <corners android:radius="22dp" />
+        </shape>
+    </item>
+</layer-list>

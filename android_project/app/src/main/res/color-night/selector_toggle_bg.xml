@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark mode: orange secondary container when selected, subtle surface variant when not -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true"  android:color="@color/md_theme_dark_secondaryContainer" />
+    <item android:state_selected="true" android:color="@color/md_theme_dark_secondaryContainer" />
+    <item android:color="@color/md_theme_dark_surfaceVariant" />
+</selector>

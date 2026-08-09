@@ -40,7 +40,7 @@ class ErrorConsoleActivity : AppCompatActivity() {
     private fun copyAll() {
         val text = b.tvLog.text?.toString().orEmpty()
         val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("PhotoConnect errors", text))
+        cm.setPrimaryClip(ClipData.newPlainText("TakerConnect errors", text))
         Toast.makeText(this, getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
     }
 }

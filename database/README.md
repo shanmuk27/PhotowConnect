@@ -1,4 +1,4 @@
-# PhotoConnect Database Notes
+# TakerConnect Database Notes
 
 Use `schema.sql` for a fresh database install. It contains the current unified `users` model, profile tables, posts, availability, bookings, events, notifications, OTP, and support tables.
 

@@ -13,7 +13,7 @@
     <string name="login_auto_role_hint">پنهنجي فون يا اي ميل ۽ پاسورڊ سان سائن اِن ڪريو. اسان توهان جي اڪائونٽ موجب صحيح هوم کولينداسين.</string>
     <string name="login_identity_hint">فون يا اي ميل</string>
     <string name="login_identity_required">فون/اي ميل ۽ پاسورڊ داخل ڪريو</string>
-    <string name="new_to_photoconnect">PhotoConnect تي نوان آهيو؟</string>
+    <string name="new_to_photoconnect">TakerConnect تي نوان آهيو؟</string>
     <string name="forgot_password">پاسورڊ وسري ويو؟</string>
     <string name="or_continue_with">يا جاري رکو</string>
     <string name="continue_with_google">Google سان جاري رکو</string>
@@ -59,8 +59,8 @@
     <string name="language_system_default">سسٽم ڊفالٽ</string>
     <string name="language_search_hint">ٻولي ڳوليو...</string>
     <string name="auth_language_button">ٻولي</string>
-    <string name="register_flow_title">PhotoConnect ۾ شامل ٿيو</string>
-    <string name="register_flow_subtitle">توهان جي PhotoConnect اڪائونٽ لاءِ آسان سيٽ اپ</string>
+    <string name="register_flow_title">TakerConnect ۾ شامل ٿيو</string>
+    <string name="register_flow_subtitle">توهان جي TakerConnect اڪائونٽ لاءِ آسان سيٽ اپ</string>
     <string name="register_role_client">مان هائر ڪرڻ چاهيان ٿو</string>
     <string name="register_role_creator">مان ڪريئيٽر آهيان</string>
     <string name="register_role_footer">پليٽ فارم ڪيئن استعمال ڪندا، اهو چونڊيو.</string>

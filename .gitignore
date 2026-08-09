@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Local secrets and environment configuration
 .env
 .env.*
@@ -10,6 +9,7 @@
 **/client_secret*.json
 **/*service-account*.json
 **/*firebase-admin*.json
+**/*firebase-adminsdk*.json
 *.jks
 *.keystore
 *.p12
@@ -37,6 +37,7 @@ api_timing.log
 **/tmp/
 **/temp/
 php_api/cacert.pem
+**/runtime_error.log
 
 # Local Codex and nested-repository metadata
 .agents/
@@ -47,14 +48,19 @@ android_project/readfiles.py
 .DS_Store
 Thumbs.db
 Desktop.ini
-=======
-﻿.gradle/
-.idea/
-build/
-app/build/
-local.properties
-*.iml
-captures/
-.externalNativeBuild/
-.cxx/
->>>>>>> 760261688d77900f671c06c2511b36c5994097b0
+
+# Sensitive private data (identity documents)
+PhotoConnectPrivate/
+
+# Uploaded media storage
+PhotoConnectImages/
+
+# Node / web build artifacts
+**/node_modules/
+**/.next/
+**/__pycache__/
+*.pyc
+
+# Android ProGuard outputs
+**/mapping.txt
+**/proguard-config.txt

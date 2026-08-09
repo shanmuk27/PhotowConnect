@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PhotoConnect</string>
+    <string name="app_name">TakerConnect</string>
     <string name="tagline">আপোনাৰ ওচৰৰ শ্ৰেষ্ঠ ফটোগ্ৰাফাৰ বিচাৰি উলিয়াওক</string>
     <string name="login">ছাইন ইন</string>
     <string name="login_auto_role_hint">আপোনাৰ ফোন বা ইমেইল আৰু পাছৱৰ্ডৰ সৈতে চাইন ইন কৰক। আমি আপোনাৰ একাউণ্টৰ ওপৰত ভিত্তি কৰি আপোনাৰ বাবে (ক্লায়েণ্ট বা সৃষ্টিকৰ্তা) সঠিক ঘৰ খুলিম।</string>
@@ -265,13 +265,13 @@
     <string name="day_part_second_half">দ্বিতীয়াৰ্ধ</string>
     <string name="day_part_short_first">১ম অৰ্ধ</string>
     <string name="day_part_short_second">২য় অৰ্ধ</string>
-    <string name="event_date_day_part">__পি এইচ_০__ - __পি এইচ_১__</string>
+    <string name="event_date_day_part">%1$s - %2$s</string>
     <string name="availability_day_part_title">উপলব্ধতা বাছক</string>
     <string name="availability_day_part_message">নিৰ্বাচিত তাৰিখ(সমূহ)ত ইয়াক প্ৰয়োগ কৰক।</string>
     <string name="availability_day_part_not_allowed">এই তাৰিখটো কেৱল %1$s ৰ বাবেহে উপলব্ধ।</string>
     <string name="booked_date_details_title">এই তাৰিখত বুকিং কৰা হৈছে</string>
     <string name="booked_date_details_empty">এই তাৰিখৰ বাবে এতিয়াও কোনো বুকিঙৰ সবিশেষ কেচ কৰা হোৱা নাই। অনলাইনত থকাৰ সময়ত ৰিফ্ৰেছ টানিব।</string>
-    <string name="booked_date_details_line">%1$sNL__%2$s - %3$s\nক্লায়েন্ট: %4$s\nঅৱস্থা: %5$s</string>
+    <string name="booked_date_details_line">%1$s\n%2$s - %3$s\nক্লায়েন্ট: %4$s\nঅৱস্থা: %5$s</string>
     <string name="booking_number_format">বুকিং %1$s</string>
     <string name="booking_default_taker">টেকাৰ</string>
     <string name="booking_default_client">গ্ৰাহক</string>
@@ -293,9 +293,9 @@
     <string name="events_balance_budget">ভাৰসাম্যতা বজাই ৰখা</string>
     <string name="event_number_format">ইভেন্ট %1$s</string>
     <string name="event_status_upcoming">আগন্তুক</string>
-    <string name="event_total_value">মুঠ__এনএল____পিএইচ_০__</string>
-    <string name="event_paid_value">পেইড__এনএল____পিএইচ_০__</string>
-    <string name="event_balance_value">ভাৰসাম্য__এনএল____পিএইচ_০__</string>
+    <string name="event_total_value">মুঠ\n%1$s</string>
+    <string name="event_paid_value">পেইড\n%1$s</string>
+    <string name="event_balance_value">ভাৰসাম্য\n%1$s</string>
     <string name="event_title_hint">ইভেন্টৰ শিৰোনাম</string>
     <string name="pick_event_date">ইভেন্টৰ তাৰিখ বাছি লওক</string>
     <string name="events_avg_income_placeholder">গড়: ০ টকা/ইভেণ্ট</string>
@@ -401,7 +401,7 @@
     <string name="cancel_upload">আপলোড বাতিল কৰক?</string>
     <string name="cancel_upload_message">এই পেণ্ডিং পোষ্টটো এই ফোনটোৰ পৰা আঁতৰাই দিয়া হ’ব আৰু বেকগ্ৰাউণ্ড আপলোড বন্ধ হৈ যাব।</string>
     <string name="upload_cancelled">আপলোড বাতিল কৰা হৈছে</string>
-    <string name="share_post_sign_in_required">শ্বেয়াৰ কৰা ফটোৰ পৰা এটা পোষ্ট তৈয়াৰ কৰিবলৈ PhotoConnect ত চাইন ইন কৰক</string>
+    <string name="share_post_sign_in_required">শ্বেয়াৰ কৰা ফটোৰ পৰা এটা পোষ্ট তৈয়াৰ কৰিবলৈ TakerConnect ত চাইন ইন কৰক</string>
     <string name="share_post_taker_only">কেৱল সৃষ্টিকৰ্তা একাউণ্টেহে ফটো পোষ্ট কৰিব পাৰিব</string>
     <string name="selected_count">%1$d নিৰ্বাচিত কৰা হৈছে</string>
     <string name="only_8_images_allowed">এটা পোষ্টত মাত্ৰ ৮ টা ছবিৰ অনুমতি</string>
@@ -465,7 +465,7 @@
     <string name="settings_preferences_title">পছন্দসমূহ</string>
     <string name="settings_preferences_body">এপটো কেনেকুৱা দেখা যায় বাছক আৰু ডিবাগ সঁজুলিসমূহ বিচাৰি পোৱাত সহজ কৰি ৰাখক।</string>
     <string name="settings_language">এপৰ ভাষা</string>
-    <string name="settings_language_hint">PhotoConnect ত ব্যৱহৃত ভাষা বাছক।</string>
+    <string name="settings_language_hint">TakerConnect ত ব্যৱহৃত ভাষা বাছক।</string>
     <string name="settings_language_apply">প্ৰয়োগ কৰক</string>
     <string name="settings_language_updated">ভাষা আপডেট হল</string>
     <string name="language_system_default">চিস্টেম ডিফল্ট</string>
@@ -530,9 +530,9 @@
     <string name="crop_image_menu_crop">সঞ্চয় কৰা</string>
     <string name="account_avatar_hint">আপোনাৰ ফটো সামঞ্জস্য কৰক, তাৰ পিছত ক্ৰপ পৰ্দাত সংৰক্ষণ কৰক টেপ কৰক।</string>
     <string name="account_danger_title">বিপদৰ অঞ্চল</string>
-    <string name="account_danger_body">যদি আপুনি আৰু PhotoConnect ত দেখা দিব নিবিচাৰে তেন্তে আপোনাৰ টেকাৰ একাউণ্ট মচি পেলাওক।</string>
+    <string name="account_danger_body">যদি আপুনি আৰু TakerConnect ত দেখা দিব নিবিচাৰে তেন্তে আপোনাৰ টেকাৰ একাউণ্ট মচি পেলাওক।</string>
     <string name="register_flow_title">ফটোকানেক্টত যোগদান কৰক</string>
-    <string name="register_flow_subtitle">আপোনাৰ PhotoConnect একাউণ্টৰ বাবে এটা সহজ ছেটআপ</string>
+    <string name="register_flow_subtitle">আপোনাৰ TakerConnect একাউণ্টৰ বাবে এটা সহজ ছেটআপ</string>
     <string name="register_role_client">মই নিযুক্তি দিব বিচাৰো</string>
     <string name="register_role_creator">মই এজন সৃষ্টিকৰ্তা</string>
     <string name="register_role_footer">আপুনি প্লেটফৰ্মটো কেনেকৈ ব্যৱহাৰ কৰাৰ পৰিকল্পনা কৰিছে বাছক।</string>
@@ -621,7 +621,7 @@
     <string name="remove_profile_photo_message">আপোনাৰ বৰ্তমানৰ প্ৰ\'ফাইল ফটো আপোনাৰ সৃষ্টিকৰ্তা প্ৰ\'ফাইলৰ পৰা আঁতৰোৱা হ\'ব।</string>
     <string name="profile_photo_removed">প্ৰফাইল ফটো আঁতৰোৱা হৈছে</string>
     <string name="help_support">সহায় আৰু সমৰ্থন</string>
-    <string name="help_support_body">সহায়ৰ বাবে, PhotoConnect দলৰ সৈতে যোগাযোগ কৰক বা ছেটিংছৰ পৰা শেহতীয়া ভুল লগ শ্বেয়াৰ কৰক যাতে আমি দ্ৰুতভাৱে নিদান কৰিব পাৰো।</string>
+    <string name="help_support_body">সহায়ৰ বাবে, TakerConnect দলৰ সৈতে যোগাযোগ কৰক বা ছেটিংছৰ পৰা শেহতীয়া ভুল লগ শ্বেয়াৰ কৰক যাতে আমি দ্ৰুতভাৱে নিদান কৰিব পাৰো।</string>
     <string name="privacy">গোপনীয়তা</string>
     <string name="privacy_body">আপোনাৰ প্ৰফাইল, পোষ্ট, বুকিং, আৰু পৰ্যালোচনা কেৱল এপটোৰ প্ৰয়োজন হোৱা ঠাইতহে দেখুওৱা হয়। বেনামী পৰ্যালোচনা কাৰ্ডে এই পৃষ্ঠাত পৰ্যালোচকৰ পৰিচয় লুকুৱাই ৰাখে।</string>
     <string name="account_feature_coming_soon">এই শিতান অতি সোনকালে আহি আছে।</string>
@@ -640,7 +640,7 @@
     <string name="download_not_available">এই পোষ্টটোৰ বাবে ডাউনলোড এতিয়াও উপলব্ধ নহয়</string>
     <string name="post_updated">পোষ্ট আপডেট কৰা হৈছে</string>
     <string name="post_edited_on">সম্পাদনা কৰা হৈছে %1$s</string>
-    <string name="rating_with_count">__পি এইচ_০__ (__পি এইচ_১__)</string>
+    <string name="rating_with_count">%1$.1f (%2$d)</string>
     <string name="theme">বিষয়বস্তু</string>
     <string name="theme_selector_hint">পোহৰ, আন্ধাৰ বাছক, বা আপোনাৰ ফোন ছেটিং অনুসৰণ কৰক।</string>
     <string name="whatsapp_not_installed">হোৱাটছএপ ইনষ্টল কৰা হোৱা নাই</string>

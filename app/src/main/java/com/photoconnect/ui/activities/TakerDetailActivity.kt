@@ -83,6 +83,7 @@ class TakerDetailActivity : AppCompatActivity() {
         }
     }
     private val postAdapter = AccountPostAdapter { post -> openPost(post) }
+    private lateinit var portfolioLayoutManager: GridLayoutManager
     private val postJsonAdapter by lazy {
         Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build().adapter(TakerPost::class.java)
     }
@@ -175,9 +176,16 @@ class TakerDetailActivity : AppCompatActivity() {
             }
         })
 
-        b.rvPortfolio.layoutManager = GridLayoutManager(this, 2)
+        portfolioLayoutManager = GridLayoutManager(this, 2)
+        b.rvPortfolio.layoutManager = portfolioLayoutManager
         b.rvPortfolio.adapter = postAdapter
         b.rvPortfolio.isNestedScrollingEnabled = false
+        b.rvPortfolio.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if ((right - left) != (oldRight - oldLeft)) {
+                updatePortfolioColumns(right - left)
+            }
+        }
+        b.rvPortfolio.post { updatePortfolioColumns(b.rvPortfolio.width) }
 
         val reviewAdapter = ReviewAdapter()
         b.rvReviews.adapter = reviewAdapter
@@ -189,6 +197,20 @@ class TakerDetailActivity : AppCompatActivity() {
         detailVm.cachedReviews(takerId).observe(this) { list ->
             reviewAdapter.submitList(list)
             b.tvNoReviews.isVisible = list.isEmpty()
+        }
+    }
+
+    private fun updatePortfolioColumns(widthPx: Int) {
+        if (widthPx <= 0) return
+        val widthDp = widthPx / resources.displayMetrics.density
+        val columns = when {
+            widthDp >= 1000f -> 5
+            widthDp >= 720f -> 4
+            widthDp >= 520f -> 3
+            else -> 2
+        }
+        if (portfolioLayoutManager.spanCount != columns) {
+            portfolioLayoutManager.spanCount = columns
         }
     }
 
@@ -210,7 +232,7 @@ class TakerDetailActivity : AppCompatActivity() {
             }
             
             b.btnWhatsApp.setOnClickListener {
-                val url = "https://api.whatsapp.com/send?phone=91${t.phone}&text=Hello%20${t.fullName},%20I%20saw%20your%20profile%20on%20PhotoConnect"
+                val url = "https://api.whatsapp.com/send?phone=91${t.phone}&text=Hello%20${t.fullName},%20I%20saw%20your%20profile%20on%20TakerConnect"
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 } catch (e: Exception) {

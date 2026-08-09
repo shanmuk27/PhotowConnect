@@ -21,7 +21,7 @@ import com.photoconnect.utils.PostDownloadWatermarker
 import com.photoconnect.ui.adapters.TakerPostViewerFeedAdapter
 import com.photoconnect.utils.SessionManager
 import com.photoconnect.utils.toast
-import com.photoconnect.viewmodel.TakerDetailViewModel
+import com.photoconnect.viewmodel.TakerPostsViewModel
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
@@ -46,7 +46,7 @@ class TakerPostViewerActivity : AppCompatActivity() {
     }
 
     private lateinit var b: ActivityTakerPostViewerBinding
-    private val vm: TakerDetailViewModel by viewModels()
+    private val vm: TakerPostsViewModel by viewModels()
 
     @Inject lateinit var session: SessionManager
 
@@ -69,7 +69,7 @@ class TakerPostViewerActivity : AppCompatActivity() {
     private var pendingDeletedPostId = 0
 
     private val editPostLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
+        if (result.resultCode == RESULT_OK) {
             shouldRefreshParent = true
             fetchPosts()
         }
@@ -166,15 +166,15 @@ class TakerPostViewerActivity : AppCompatActivity() {
     private fun observeStates() {
         vm.takerPostsState.observe(this) { result ->
             when (result) {
-                is Result.Loading -> b.progressBar.visibility = android.view.View.VISIBLE
+                is Result.Loading -> b.progressBar.visibility = View.VISIBLE
                 is Result.Error -> {
-                    b.progressBar.visibility = android.view.View.GONE
+                    b.progressBar.visibility = View.GONE
                     if (currentPosts.isEmpty()) {
                         toast(result.message)
                     }
                 }
                 is Result.Success -> {
-                    b.progressBar.visibility = android.view.View.GONE
+                    b.progressBar.visibility = View.GONE
                     val hiddenDeletedId = deletedPostId
                     currentPosts = if (hiddenDeletedId > 0) {
                         result.data.posts.filterNot { it.id == hiddenDeletedId }
@@ -397,7 +397,7 @@ class TakerPostViewerActivity : AppCompatActivity() {
                     putExtra(EXTRA_DELETED_POST_ID, deletedPostId)
                 }
             }
-            setResult(Activity.RESULT_OK, intent)
+            setResult(RESULT_OK, intent)
         }
         super.finish()
     }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PhotoConnect</string>
+    <string name="app_name">TakerConnect</string>
     <string name="tagline">अपने आस-पास के बेहतरीन फोटोग्राफर खोजें</string>
 
     <string name="login">साइन इन</string>
@@ -212,7 +212,7 @@
     <string name="settings_preferences_title">प्राथमिकताएं</string>
     <string name="settings_preferences_body">ऐप कैसा दिखे और डिबग टूल कहां रहें, यह चुनें।</string>
     <string name="settings_language">ऐप भाषा</string>
-    <string name="settings_language_hint">PhotoConnect में उपयोग होने वाली भाषा चुनें।</string>
+    <string name="settings_language_hint">TakerConnect में उपयोग होने वाली भाषा चुनें।</string>
     <string name="settings_language_updated">भाषा अपडेट हो गई</string>
     <string name="language_system_default">सिस्टम डिफ़ॉल्ट</string>
     <string name="language_india_support_note">मुख्य भारतीय भाषाओं का समर्थन, अधूरे अनुवादों के लिए अंग्रेज़ी fallback के साथ।</string>
@@ -221,7 +221,7 @@
     <string name="welcome_back">वापसी पर स्वागत है</string>
     <string name="login_identity_hint">फोन या ईमेल</string>
     <string name="login_identity_required">फोन/ईमेल और पासवर्ड दर्ज करें</string>
-    <string name="new_to_photoconnect">PhotoConnect पर नए हैं?</string>
+    <string name="new_to_photoconnect">TakerConnect पर नए हैं?</string>
     <string name="taker_detail_portfolio_heading">पोस्ट्स</string>
     <string name="taker_detail_stat_experience">अनुभव</string>
     <string name="taker_detail_stat_languages">भाषाएं</string>
@@ -231,7 +231,7 @@
     <string name="contact_call">कॉल</string>
     <string name="account_avatar_hint">अपनी फोटो एडजस्ट करें, फिर crop स्क्रीन पर Save टैप करें।</string>
     <string name="account_danger_title">खतरनाक क्षेत्र</string>
-    <string name="account_danger_body">अगर आप PhotoConnect पर दिखना नहीं चाहते हैं तो अपना टेकर खाता हटाएं।</string>
+    <string name="account_danger_body">अगर आप TakerConnect पर दिखना नहीं चाहते हैं तो अपना टेकर खाता हटाएं।</string>
 
     <string name="no_posts_uploaded">अभी कोई पोस्ट अपलोड नहीं हुई।</string>
     <string name="register_pincode_invalid">मान्य 6 अंकों का पिनकोड दर्ज करें</string>

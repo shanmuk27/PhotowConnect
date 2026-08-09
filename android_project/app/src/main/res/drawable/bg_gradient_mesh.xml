@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Multi-stop mesh gradient: deep navy → navy-purple accent → warm orange
+    Used as hero backgrounds for a modern gradient-mesh feel.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:angle="135"
+        android:startColor="#0F1C2E"
+        android:centerColor="#2D1B69"
+        android:endColor="#F97316"
+        android:type="linear" />
+    <corners
+        android:bottomLeftRadius="40dp"
+        android:bottomRightRadius="40dp" />
+</shape>

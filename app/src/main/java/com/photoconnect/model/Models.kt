@@ -451,6 +451,13 @@ data class MarkNotificationReadRequest(
 )
 
 @JsonClass(generateAdapter = true)
+data class DeviceTokenRequest(
+    @Json(name = "token") val token: String,
+    @Json(name = "platform") val platform: String = "android",
+    @Json(name = "device_name") val deviceName: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
 data class NotificationReadData(
     @Json(name = "notification_id") val notificationId: Int,
     @Json(name = "is_read") val isRead: Boolean,

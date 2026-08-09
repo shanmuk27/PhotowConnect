@@ -42,9 +42,9 @@ If you prefer automation:
 
 1. **Upload `php_api/applyMigration.php`** to your server
    - Via FTP or file manager
-   - Location: `https://supriyadigitals.store/phpapp/`
+   - Location: `https://takerconnect.dpdns.org/phpapp/`
 
-2. **Open in browser**: https://supriyadigitals.store/phpapp/applyMigration.php
+2. **Open in browser**: https://takerconnect.dpdns.org/phpapp/applyMigration.php
 
 3. **You'll see JSON response**:
    ```json

@@ -19,11 +19,13 @@ import com.google.android.material.chip.Chip
 import com.photoconnect.R
 import com.photoconnect.databinding.ItemTakerCardBinding
 import com.photoconnect.model.Taker
+import com.photoconnect.utils.availabilityBadgeColors
 import com.photoconnect.utils.forceLeftToRightTree
 import com.photoconnect.utils.toDisplayDate
 import com.photoconnect.utils.toServiceIcon
 import com.photoconnect.utils.toServiceLabel
 import com.photoconnect.utils.toServiceSummary
+import com.photoconnect.utils.trustBadgeColors
 
 class TakerAdapter(
     private val onClick: (Taker) -> Unit,
@@ -36,6 +38,7 @@ class TakerAdapter(
     private var hasFavoriteSnapshot: Boolean = false
     private var compareMode: Boolean = false
     private var comparedTakerIds: Set<Int> = emptySet()
+    private var canShowLocations: Boolean = false
 
     fun updateAvailabilityDate(date: String?) {
         if (availabilityDate != date) {
@@ -71,6 +74,13 @@ class TakerAdapter(
         }
     }
 
+    fun updateLocationVisibility(canShow: Boolean) {
+        if (canShowLocations != canShow) {
+            canShowLocations = canShow
+            if (itemCount > 0) notifyItemRangeChanged(0, itemCount)
+        }
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
         VH(ItemTakerCardBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 
@@ -89,24 +99,23 @@ class TakerAdapter(
             val isFavorite = favoriteTakerIds.contains(t.id) || t.viewerHasFavorited
             val isCompared = comparedTakerIds.contains(t.id)
             b.tvName.text = t.fullName
-            b.tvLocation.text = listOfNotNull(
-                t.city.takeIf { it.isNotBlank() },
-                t.state.takeIf { it.isNotBlank() },
-                t.proximityLabel?.takeIf { it.isNotBlank() },
-            ).distinct().joinToString(" - ").ifBlank { t.pincode }
+            b.tvLocation.text = if (canShowLocations) {
+                listOfNotNull(
+                    t.city.takeIf { it.isNotBlank() },
+                    t.state.takeIf { it.isNotBlank() },
+                    t.proximityLabel?.takeIf { it.isNotBlank() },
+                ).distinct().joinToString(" - ").ifBlank { t.pincode }
+            } else {
+                ctx.getString(R.string.location_hidden_until_verified)
+            }
             b.tvRating.text = if (t.avgRating > 0) "%.1f".format(t.avgRating) else ctx.getString(R.string.account_new_badge)
             val services = t.offeredServices.filter { it.isNotBlank() }.distinct()
             val primaryService = services.firstOrNull().orEmpty()
             b.tvServiceIcon.text = primaryService.toServiceIcon()
             b.tvTrustBadge.text = trustBadgeText(t, ctx)
-            val (trustText, trustBg) = when (t.trustStage.lowercase()) {
-                "pro_verified" -> "#312E81" to "#E0E7FF"
-                "trusted" -> "#064E3B" to "#D1FAE5"
-                "verified" -> "#042F2E" to "#CCFBF1"
-                else -> "#7F1D1D" to "#FEE2E2"
-            }
-            b.tvTrustBadge.setTextColor(Color.parseColor(trustText))
-            b.tvTrustBadge.backgroundTintList = ColorStateList.valueOf(Color.parseColor(trustBg))
+            val (trustText, trustBg) = trustBadgeColors(ctx, t.trustStage)
+            b.tvTrustBadge.setTextColor(trustText)
+            b.tvTrustBadge.backgroundTintList = ColorStateList.valueOf(trustBg)
             b.tvQualityBadge.isVisible = compareMode || t.respondsFast || t.isTopTaker
             b.tvQualityBadge.text = when {
                 compareMode && isCompared -> ctx.getString(R.string.home_compare_selected)
@@ -133,14 +142,9 @@ class TakerAdapter(
                     "Booked" -> ctx.getString(R.string.booked_on_date, displayDate)
                     else -> ctx.getString(R.string.not_available_on_date, displayDate)
                 }
-                val (badgeTextColor, badgeFillColor) = when (status) {
-                    "Available" -> "#F0FDF4" to "#CC166534"
-                    "Booked" -> "#FEF2F2" to "#CC991B1B"
-                    else -> "#F8FAFC" to "#CC334155"
-                }
-                b.tvAvailabilityBadge.setTextColor(Color.parseColor(badgeTextColor))
-                b.tvAvailabilityBadge.backgroundTintList =
-                    ColorStateList.valueOf(Color.parseColor(badgeFillColor))
+                val (badgeTextColor, badgeFillColor) = availabilityBadgeColors(ctx, status)
+                b.tvAvailabilityBadge.setTextColor(badgeTextColor)
+                b.tvAvailabilityBadge.backgroundTintList = ColorStateList.valueOf(badgeFillColor)
                 b.tvAvailabilityBadge.visibility = View.VISIBLE
             } else {
                 b.tvAvailabilityBadge.visibility = View.GONE

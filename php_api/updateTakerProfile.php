@@ -13,7 +13,7 @@ foreach ($required as $f) {
 
 $serviceTypes = parseServiceTypes($b);
 $fullName = trim((string)$b['full_name']);
-$email = filter_var($b['email'], FILTER_SANITIZE_EMAIL);
+$email = pc_normalize_email_for_otp((string)filter_var($b['email'], FILTER_SANITIZE_EMAIL));
 $phoneProvided = array_key_exists('phone', $b);
 $phone = $phoneProvided ? normalize_phone_digits_string((string)($b['phone'] ?? '')) : '';
 $pincode = preg_replace('/\D/', '', (string)$b['pincode']);
@@ -90,9 +90,7 @@ try {
         respond(false, 'Verify the new phone number before saving', [], 422);
     }
 
-    $emailCheck = $db->prepare('SELECT id FROM users WHERE email=? AND id<>? LIMIT 1');
-    $emailCheck->execute([$email, $userId]);
-    if ($emailCheck->fetch()) {
+    if (pc_email_used_by_another_user($db, $email, $userId)) {
         $db->rollBack();
         respond(false, 'Email already registered', [], 409);
     }

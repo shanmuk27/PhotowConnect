@@ -9,7 +9,7 @@ import android.view.animation.AnimationUtils
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.GridLayoutManager
 import com.photoconnect.R
 import com.photoconnect.databinding.FragmentBookingsBinding
 import com.photoconnect.db.BookingEntity
@@ -33,6 +33,7 @@ class BookingsFragment : Fragment() {
     @Inject lateinit var session: SessionManager
 
     private lateinit var adapter: BookingAdapter
+    private lateinit var bookingsLayoutManager: GridLayoutManager
     private var placedBookings = emptyList<BookingEntity>()
     private var receivedBookings = emptyList<BookingEntity>()
     private var showingReceived = false
@@ -62,8 +63,15 @@ class BookingsFragment : Fragment() {
             viewModel.updateBookingStatus(booking.id, targetStatus, asTaker = showingReceived)
         }
 
-        binding.rvBookings.layoutManager = LinearLayoutManager(requireContext())
+        bookingsLayoutManager = GridLayoutManager(requireContext(), 1)
+        binding.rvBookings.layoutManager = bookingsLayoutManager
         binding.rvBookings.adapter = adapter
+        binding.rvBookings.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if ((right - left) != (oldRight - oldLeft)) {
+                updateBookingColumns(right - left)
+            }
+        }
+        binding.rvBookings.post { updateBookingColumns(binding.rvBookings.width) }
         binding.rvBookings.layoutAnimation =
             AnimationUtils.loadLayoutAnimation(requireContext(), R.anim.layout_staggered_fade)
 
@@ -157,6 +165,19 @@ class BookingsFragment : Fragment() {
         binding.tvEmpty.text = if (showingReceived) "No booking requests yet" else "No bookings yet"
         binding.tvSummaryCount.text = items.size.toString()
         binding.tvSummaryLabel.text = if (showingReceived) "Requests" else "Placed"
+    }
+
+    private fun updateBookingColumns(widthPx: Int) {
+        if (widthPx <= 0) return
+        val widthDp = widthPx / resources.displayMetrics.density
+        val columns = when {
+            widthDp >= 1100f -> 3
+            widthDp >= 680f -> 2
+            else -> 1
+        }
+        if (bookingsLayoutManager.spanCount != columns) {
+            bookingsLayoutManager.spanCount = columns
+        }
     }
 
     override fun onDestroyView() {

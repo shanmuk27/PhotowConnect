@@ -47,7 +47,7 @@ object PostDownloadWatermarker {
                         val stamped = bitmap.withWatermark(
                             "${appContext.getString(R.string.app_name)} - ${timestamp()}"
                         )
-                        saveBitmap(appContext, stamped, "photoconnect_post_${post.id}_${index + 1}.jpg")
+                        saveBitmap(appContext, stamped, "takerconnect_post_${post.id}_${index + 1}.jpg")
                     } finally {
                         Glide.with(appContext).clear(target)
                     }
@@ -103,7 +103,7 @@ object PostDownloadWatermarker {
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/PhotoConnect")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/TakerConnect")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
             val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
@@ -115,7 +115,7 @@ object PostDownloadWatermarker {
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
             context.contentResolver.update(uri, values, null, null)
         } else {
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "PhotoConnect")
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "TakerConnect")
             if (!dir.exists()) dir.mkdirs()
             File(dir, fileName).outputStream().use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)

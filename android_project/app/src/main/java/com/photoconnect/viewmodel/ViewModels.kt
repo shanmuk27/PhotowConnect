@@ -116,8 +116,8 @@ class AuthViewModel @Inject constructor(
     private val _verifyOtpState = MutableLiveData<Result<OtpVerificationData>>()
     val verifyOtpState: LiveData<Result<OtpVerificationData>> = _verifyOtpState
 
-    private val _sendEmailOtpState = MutableLiveData<Result<Any>>()
-    val sendEmailOtpState: LiveData<Result<Any>> = _sendEmailOtpState
+    private val _sendEmailOtpState = MutableLiveData<Result<SendOtpData>>()
+    val sendEmailOtpState: LiveData<Result<SendOtpData>> = _sendEmailOtpState
 
     private val _verifyEmailOtpState = MutableLiveData<Result<OtpVerificationData>>()
     val verifyEmailOtpState: LiveData<Result<OtpVerificationData>> = _verifyEmailOtpState
@@ -145,591 +145,15 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch { _verifyEmailOtpState.value = authRepo.verifyEmailOtp(email, otp) }
     }
 
-    fun resetPassword(identity: String, otp: String, newPassword: String) {
+    fun resetPassword(
+        identity: String,
+        otp: String,
+        newPassword: String,
+        phoneVerificationToken: String? = null,
+    ) {
         _resetPasswordState.value = Result.Loading
         viewModelScope.launch {
-            _resetPasswordState.value = authRepo.resetPassword(identity, otp, newPassword)
-        }
-    }
-}
-
-@HiltViewModel
-class HomeViewModel @Inject constructor(
-    private val takerRepo: TakerRepository,
-    private val searchRepo: SearchRepository,
-) : ViewModel() {
-    private val _state = MutableLiveData<Result<SearchResult>>()
-    val state: LiveData<Result<SearchResult>> = _state
-    private val _trendingState = MutableLiveData<Result<TrendingSearchesResult>>()
-    val trendingState: LiveData<Result<TrendingSearchesResult>> = _trendingState
-    private val _searchAlertState = MutableLiveData<Result<SearchAlertData>>()
-    val searchAlertState: LiveData<Result<SearchAlertData>> = _searchAlertState
-    private var loc: String? = null; private var date: String? = null; private var svc: String? = null
-    private var serviceTypes: List<String> = emptyList()
-    private var serviceMatchMode: String = "smart"
-    private var trustFilter: String? = null
-    private var respondsFastOnly: Boolean = false
-    private var availOnly: Boolean = false
-    private var latitude: Double? = null
-    private var longitude: Double? = null
-    private var radiusKm: Double? = null
-    private var fetchJob: Job? = null
-    private var lastFetchKey: String? = null
-    private val fetchGate = FetchGate(45_000L)
-    private var currentPage = 0
-    private var totalPages = 1
-    private var accumulatedTakers: List<Taker> = emptyList()
-    private var accumulatedFeatured: List<Taker> = emptyList()
-    fun fetch(
-        location: String? = loc,
-        date_: String? = date,
-        service: String? = svc,
-        serviceTypes: List<String> = this.serviceTypes,
-        serviceMatchMode: String = this.serviceMatchMode,
-        trustFilter: String? = this.trustFilter,
-        respondsFastOnly: Boolean = this.respondsFastOnly,
-        availOnly: Boolean = this.availOnly,
-        latitude: Double? = this.latitude,
-        longitude: Double? = this.longitude,
-        radiusKm: Double? = this.radiusKm,
-        force: Boolean = false,
-    ) {
-        loc = location
-        date = date_
-        svc = service
-        this.serviceTypes = serviceTypes.distinct()
-        this.serviceMatchMode = serviceMatchMode
-        this.trustFilter = trustFilter
-        this.respondsFastOnly = respondsFastOnly
-        this.availOnly = availOnly
-        this.latitude = latitude
-        this.longitude = longitude
-        this.radiusKm = radiusKm
-        val fetchKey = listOf(
-            location.orEmpty().lowercase(),
-            date_.orEmpty(),
-            service.orEmpty(),
-            this.serviceTypes.joinToString(","),
-            serviceMatchMode,
-            trustFilter.orEmpty(),
-            respondsFastOnly.toString(),
-            availOnly.toString(),
-            latitude?.let { "%.4f".format(java.util.Locale.US, it) }.orEmpty(),
-            longitude?.let { "%.4f".format(java.util.Locale.US, it) }.orEmpty(),
-            radiusKm?.let { "%.1f".format(java.util.Locale.US, it) }.orEmpty(),
-        ).joinToString("|")
-        currentPage = 0
-        totalPages = 1
-        accumulatedTakers = emptyList()
-        accumulatedFeatured = emptyList()
-        fetchPage(fetchKey, page = 1, append = false, force = force)
-    }
-
-    fun canLoadMoreRemote(): Boolean =
-        currentPage > 0 && currentPage < totalPages && fetchJob?.isActive != true
-
-    fun loadNextPage() {
-        val fetchKey = lastFetchKey ?: return
-        if (!canLoadMoreRemote()) return
-        fetchPage(fetchKey, page = currentPage + 1, append = true, force = true)
-    }
-
-    private fun fetchPage(fetchKey: String, page: Int, append: Boolean, force: Boolean) {
-        if (fetchKey == lastFetchKey && fetchJob?.isActive == true) return
-        val gateKey = "$fetchKey|page:$page"
-        if (!fetchGate.tryStart(gateKey, force)) return
-        lastFetchKey = fetchKey
-        if (!append) fetchJob?.cancel()
-        fetchJob = viewModelScope.launch {
-            var success = false
-            try {
-                var showedCached = false
-                if (!append) {
-                    val canUseCachedSearch = loc.isNullOrBlank() && latitude == null && longitude == null && radiusKm == null
-                    val cached = if (canUseCachedSearch) takerRepo.cachedSearch(loc, svc) else emptyList()
-                    if (cached.isNotEmpty()) {
-                        showedCached = true
-                        _state.value = Result.Success(
-                            SearchResult(
-                                takers = cached,
-                                featured = cached.filter { it.isFeatured == 1 }.ifEmpty { cached.take(6) },
-                                total = cached.size,
-                                page = 1,
-                                totalPages = 1,
-                                searchRadiusKm = radiusKm,
-                                maxRadiusKm = radiusKm,
-                            )
-                        )
-                    }
-                }
-                if (!showedCached) {
-                    _state.value = Result.Loading
-                }
-                val result = takerRepo.fetchAndCache(
-                    loc = loc,
-                    date = date,
-                    svc = svc,
-                    serviceTypes = serviceTypes,
-                    serviceMatchMode = serviceMatchMode,
-                    trustFilter = trustFilter,
-                    respondsFastOnly = respondsFastOnly,
-                    availOnly = availOnly,
-                    latitude = latitude,
-                    longitude = longitude,
-                    radiusKm = radiusKm,
-                    page = page,
-                )
-                success = result is Result.Success
-                _state.value = when (result) {
-                    is Result.Success -> {
-                        currentPage = result.data.page
-                        totalPages = result.data.totalPages
-                        accumulatedTakers = if (append) {
-                            (accumulatedTakers + result.data.takers).distinctBy { it.id }
-                        } else {
-                            result.data.takers
-                        }
-                        accumulatedFeatured = if (append && accumulatedFeatured.isNotEmpty()) {
-                            accumulatedFeatured
-                        } else {
-                            result.data.featured
-                        }
-                        Result.Success(
-                            result.data.copy(
-                                takers = accumulatedTakers,
-                                featured = accumulatedFeatured,
-                            )
-                        )
-                    }
-                    else -> result
-                }
-            } finally {
-                fetchGate.finish(gateKey, success)
-            }
-        }
-    }
-    fun clearFilters() = fetch(
-        location = null,
-        date_ = null,
-        service = null,
-        serviceTypes = emptyList(),
-        serviceMatchMode = "smart",
-        trustFilter = null,
-        respondsFastOnly = false,
-        availOnly = false,
-    )
-    fun hasFilters() = loc != null || date != null || svc != null || availOnly || latitude != null || longitude != null ||
-        serviceTypes.isNotEmpty() || !trustFilter.isNullOrBlank() || respondsFastOnly
-
-    fun fetchTrendingSearches() {
-        viewModelScope.launch {
-            _trendingState.value = searchRepo.getTrendingSearches()
-        }
-    }
-
-    fun recordSearchEvent(request: SearchEventRequest) {
-        viewModelScope.launch {
-            searchRepo.recordEvent(request)
-        }
-    }
-
-    fun saveSearchAlert(request: SearchAlertRequest) {
-        _searchAlertState.value = Result.Loading
-        viewModelScope.launch {
-            _searchAlertState.value = searchRepo.saveSearchAlert(request)
-        }
-    }
-}
-
-@HiltViewModel
-class TakerDetailViewModel @Inject constructor(
-    private val takerRepo: TakerRepository,
-    private val favRepo: FavoriteRepository,
-    private val availRepo: AvailabilityRepository,
-    private val reviewRepo: ReviewRepository,
-    private val trustRepo: TrustRepository,
-) : ViewModel() {
-    private val _avail  = MutableLiveData<Result<AvailabilityResult>>()
-    val avail: LiveData<Result<AvailabilityResult>> = _avail
-    private val _reviews = MutableLiveData<Result<ReviewsResult>>()
-    val reviews: LiveData<Result<ReviewsResult>> = _reviews
-    private val _addReview = MutableLiveData<Result<IdData>>()
-    val addReview: LiveData<Result<IdData>> = _addReview
-    private val _updateState = MutableLiveData<Result<IdData>>()
-    val updateState: LiveData<Result<IdData>> = _updateState
-    private val _takerState = MutableLiveData<Result<Taker>>()
-    val takerState: LiveData<Result<Taker>> = _takerState
-
-    private val _uploadImageState = MutableLiveData<Result<ProfileImageData>>()
-    val uploadImageState: LiveData<Result<ProfileImageData>> = _uploadImageState
-    private val _removeImageState = MutableLiveData<Result<DeleteData>>()
-    val removeImageState: LiveData<Result<DeleteData>> = _removeImageState
-    private val _portfolioState = MutableLiveData<Result<PortfolioResult>>()
-    val portfolioState: LiveData<Result<PortfolioResult>> = _portfolioState
-    private val _portfolioUploadState = MutableLiveData<Result<PortfolioSample>>()
-    val portfolioUploadState: LiveData<Result<PortfolioSample>> = _portfolioUploadState
-    private val _portfolioDeleteState = MutableLiveData<Result<Boolean>>()
-    val portfolioDeleteState: LiveData<Result<Boolean>> = _portfolioDeleteState
-    private val _takerPostsState = MutableLiveData<Result<TakerPostsResult>>()
-    val takerPostsState: LiveData<Result<TakerPostsResult>> = _takerPostsState
-    private val _accountPostActivityState = MutableLiveData<Result<AccountPostActivityResult>>()
-    val accountPostActivityState: LiveData<Result<AccountPostActivityResult>> = _accountPostActivityState
-    private val _createPostState = MutableLiveData<Result<TakerPostData>>()
-    val createPostState: LiveData<Result<TakerPostData>> = _createPostState
-    private val _togglePostLikeState = MutableLiveData<Result<ToggleTakerPostLikeData>>()
-    val togglePostLikeState: LiveData<Result<ToggleTakerPostLikeData>> = _togglePostLikeState
-    private val _togglePostImageLikeState = MutableLiveData<Result<ToggleTakerPostImageLikeData>>()
-    val togglePostImageLikeState: LiveData<Result<ToggleTakerPostImageLikeData>> = _togglePostImageLikeState
-    private val _togglePostSaveState = MutableLiveData<Result<ToggleTakerPostSaveData>>()
-    val togglePostSaveState: LiveData<Result<ToggleTakerPostSaveData>> = _togglePostSaveState
-    private val _recordPostViewState = MutableLiveData<Result<TakerPostViewData>>()
-    val recordPostViewState: LiveData<Result<TakerPostViewData>> = _recordPostViewState
-    private val _deletePostState = MutableLiveData<Result<Boolean>>()
-    val deletePostState: LiveData<Result<Boolean>> = _deletePostState
-    private val _updatePostState = MutableLiveData<Result<IdData>>()
-    val updatePostState: LiveData<Result<IdData>> = _updatePostState
-    private val _favoriteStatusState = MutableLiveData<Result<FavoriteStatusData>>()
-    val favoriteStatusState: LiveData<Result<FavoriteStatusData>> = _favoriteStatusState
-    private val _toggleFavoriteState = MutableLiveData<Result<FavoriteStatusData>>()
-    val toggleFavoriteState: LiveData<Result<FavoriteStatusData>> = _toggleFavoriteState
-    private val _deleteAccountState = MutableLiveData<Result<Boolean>>()
-    val deleteAccountState: LiveData<Result<Boolean>> = _deleteAccountState
-    private val _trustStatusState = MutableLiveData<Result<TrustStatusResult>>()
-    val trustStatusState: LiveData<Result<TrustStatusResult>> = _trustStatusState
-    private val _studioVerificationState = MutableLiveData<Result<TrustActionResult>>()
-    val studioVerificationState: LiveData<Result<TrustActionResult>> = _studioVerificationState
-    private val _takerVerificationState = MutableLiveData<Result<TrustActionResult>>()
-    val takerVerificationState: LiveData<Result<TrustActionResult>> = _takerVerificationState
-    private val _endorsementState = MutableLiveData<Result<TrustActionResult>>()
-    val endorsementState: LiveData<Result<TrustActionResult>> = _endorsementState
-    private val _verificationDocumentState = MutableLiveData<Result<TrustActionResult>>()
-    val verificationDocumentState: LiveData<Result<TrustActionResult>> = _verificationDocumentState
-    private val availabilityGate = FetchGate(60_000L)
-    private val reviewsGate = FetchGate(60_000L)
-    private val takerGate = FetchGate(60_000L)
-
-    fun fetchTakerProfile(takerId: Int, force: Boolean = false) {
-        val key = takerId.toString()
-        if (!takerGate.tryStart(key, force)) return
-        _takerState.value = Result.Loading
-        viewModelScope.launch {
-            var success = false
-            try {
-                val result = takerRepo.fetchTakerProfile(
-                    takerId,
-                    cacheBust = if (force) System.currentTimeMillis() else null,
-                )
-                success = result is Result.Success
-                _takerState.value = result
-            } finally {
-                takerGate.finish(key, success)
-            }
-        }
-    }
-
-    fun uploadProfileImage(takerId: Int, scope: String, imageUri: android.net.Uri, context: android.content.Context) {
-        _uploadImageState.value = Result.Loading
-        viewModelScope.launch {
-            _uploadImageState.value = takerRepo.uploadProfileImage(takerId, scope, imageUri, context)
-        }
-    }
-
-    fun uploadClientProfileImage(clientId: Int, imageUri: android.net.Uri, context: android.content.Context) {
-        _uploadImageState.value = Result.Loading
-        viewModelScope.launch {
-            _uploadImageState.value = takerRepo.uploadClientProfileImage(clientId, imageUri, context)
-        }
-    }
-
-    fun removeProfileImage(takerId: Int) {
-        _removeImageState.value = Result.Loading
-        viewModelScope.launch {
-            _removeImageState.value = takerRepo.removeProfileImage(takerId)
-        }
-    }
-
-    fun fetchPortfolio(takerId: Int) {
-        _portfolioState.value = Result.Loading
-        viewModelScope.launch {
-            _portfolioState.value = takerRepo.fetchPortfolio(takerId)
-        }
-    }
-
-    fun uploadPortfolioSample(
-        takerId: Int,
-        caption: String?,
-        imageUri: android.net.Uri,
-        context: android.content.Context
-    ) {
-        _portfolioUploadState.value = Result.Loading
-        viewModelScope.launch {
-            _portfolioUploadState.value = takerRepo.uploadPortfolioSample(takerId, caption, imageUri, context)
-        }
-    }
-
-    fun deletePortfolioSample(takerId: Int, sampleId: Int) {
-        _portfolioDeleteState.value = Result.Loading
-        viewModelScope.launch {
-            _portfolioDeleteState.value = takerRepo.deletePortfolioSample(takerId, sampleId)
-        }
-    }
-
-    fun fetchTakerPosts(
-        takerId: Int,
-        viewerRole: String? = null,
-        viewerId: Int? = null,
-        page: Int = 1,
-        limit: Int = 12,
-        forceNetwork: Boolean = false,
-    ) {
-        _takerPostsState.value = Result.Loading
-        viewModelScope.launch {
-            _takerPostsState.value = takerRepo.fetchTakerPosts(
-                takerId,
-                viewerRole,
-                viewerId,
-                page,
-                limit,
-                cacheBust = if (forceNetwork) System.currentTimeMillis() else null,
-            )
-        }
-    }
-
-    fun fetchAccountPostActivity(
-        actorRole: String,
-        actorId: Int,
-        collection: String? = null,
-        page: Int = 1,
-        limit: Int = 12,
-        forceNetwork: Boolean = false,
-    ) {
-        _accountPostActivityState.value = Result.Loading
-        viewModelScope.launch {
-            _accountPostActivityState.value = takerRepo.fetchAccountPostActivity(
-                actorRole,
-                actorId,
-                collection,
-                page,
-                limit,
-                cacheBust = if (forceNetwork) System.currentTimeMillis() else null,
-            )
-        }
-    }
-
-    fun uploadTakerPost(
-        takerId: Int,
-        caption: String?,
-        imageUris: List<android.net.Uri>,
-        context: android.content.Context,
-    ) {
-        _createPostState.value = Result.Loading
-        viewModelScope.launch {
-            _createPostState.value = takerRepo.uploadTakerPost(takerId, caption, imageUris, context)
-        }
-    }
-
-    fun toggleTakerPostLike(postId: Int, actorRole: String, actorId: Int, like: Boolean) {
-        _togglePostLikeState.value = Result.Loading
-        viewModelScope.launch {
-            _togglePostLikeState.value = takerRepo.toggleTakerPostLike(postId, actorRole, actorId, like)
-        }
-    }
-
-    fun toggleTakerPostImageLike(imageId: Int, actorRole: String, actorId: Int, like: Boolean) {
-        _togglePostImageLikeState.value = Result.Loading
-        viewModelScope.launch {
-            _togglePostImageLikeState.value = takerRepo.toggleTakerPostImageLike(imageId, actorRole, actorId, like)
-        }
-    }
-
-    fun toggleTakerPostSave(postId: Int, actorRole: String, actorId: Int, save: Boolean) {
-        _togglePostSaveState.value = Result.Loading
-        viewModelScope.launch {
-            _togglePostSaveState.value = takerRepo.toggleTakerPostSave(postId, actorRole, actorId, save)
-        }
-    }
-
-    fun recordTakerPostView(postId: Int, viewerRole: String, viewerId: Int) {
-        _recordPostViewState.value = Result.Loading
-        viewModelScope.launch {
-            _recordPostViewState.value = takerRepo.recordTakerPostView(postId, viewerRole, viewerId)
-        }
-    }
-
-    fun deleteTakerPost(takerId: Int, postId: Int) {
-        _deletePostState.value = Result.Loading
-        viewModelScope.launch {
-            _deletePostState.value = takerRepo.deleteTakerPost(takerId, postId)
-        }
-    }
-
-    fun updateTakerPost(
-        takerId: Int,
-        postId: Int,
-        caption: String?,
-        keepImageIds: List<Int>,
-        newImageUris: List<android.net.Uri>,
-        context: android.content.Context,
-    ) {
-        _updatePostState.value = Result.Loading
-        viewModelScope.launch {
-            _updatePostState.value = takerRepo.updateTakerPost(
-                takerId = takerId,
-                postId = postId,
-                caption = caption,
-                keepImageIds = keepImageIds,
-                newImageUris = newImageUris,
-                context = context,
-            )
-        }
-    }
-
-    fun fetchFavoriteStatus(takerId: Int, actorRole: String, actorId: Int) {
-        _favoriteStatusState.value = Result.Loading
-        viewModelScope.launch {
-            _favoriteStatusState.value = favRepo.fetchFavoriteStatus(takerId, actorRole, actorId)
-        }
-    }
-
-    fun toggleFavoriteRemote(takerId: Int, actorRole: String, actorId: Int, favorite: Boolean) {
-        _toggleFavoriteState.value = Result.Loading
-        favRepo.toggleFavoriteDurable(takerId, actorRole, actorId, favorite) { result ->
-            _toggleFavoriteState.postValue(result)
-        }
-    }
-
-    fun deleteTakerAccount(takerId: Int) {
-        _deleteAccountState.value = Result.Loading
-        viewModelScope.launch {
-            _deleteAccountState.value = when (val result = takerRepo.deleteTakerAccount(takerId)) {
-                is Result.Success -> Result.Success(result.data.deleted)
-                is Result.Error -> result
-                Result.Loading -> Result.Loading
-            }
-        }
-    }
-
-    fun fetchTrustStatus(takerId: Int? = null, clientId: Int? = null, force: Boolean = false) {
-        _trustStatusState.value = Result.Loading
-        viewModelScope.launch {
-            _trustStatusState.value = trustRepo.getTrustStatus(
-                takerId,
-                clientId,
-                cacheBust = if (force) System.currentTimeMillis() else null,
-            )
-        }
-    }
-
-    fun submitStudioVerification(
-        clientId: Int,
-        verificationPath: String,
-        gstin: String? = null,
-        googleMapsUrl: String? = null,
-        ownerAadhaarSubmitted: Boolean = false,
-    ) {
-        _studioVerificationState.value = Result.Loading
-        viewModelScope.launch {
-            _studioVerificationState.value = trustRepo.submitStudioVerification(
-                clientId = clientId,
-                verificationPath = verificationPath,
-                gstin = gstin,
-                googleMapsUrl = googleMapsUrl,
-                ownerAadhaarSubmitted = ownerAadhaarSubmitted,
-            )
-        }
-    }
-
-    fun submitTakerVerification(takerId: Int, socialUrl: String, portfolioUrl: String?, aadhaarSubmitted: Boolean) {
-        _takerVerificationState.value = Result.Loading
-        viewModelScope.launch {
-            _takerVerificationState.value = trustRepo.submitTakerVerification(takerId, socialUrl, portfolioUrl, aadhaarSubmitted)
-        }
-    }
-
-    fun toggleTakerEndorsement(takerId: Int, clientId: Int, endorse: Boolean, emailOtp: String? = null) {
-        _endorsementState.value = Result.Loading
-        viewModelScope.launch {
-            _endorsementState.value = trustRepo.toggleTakerEndorsement(takerId, clientId, endorse, emailOtp)
-        }
-    }
-
-    fun uploadVerificationDocument(
-        targetRole: String,
-        targetId: Int,
-        documentType: String,
-        documentUri: android.net.Uri,
-        context: android.content.Context,
-    ) {
-        _verificationDocumentState.value = Result.Loading
-        viewModelScope.launch {
-            _verificationDocumentState.value = trustRepo.uploadVerificationDocument(
-                targetRole = targetRole,
-                targetId = targetId,
-                documentType = documentType,
-                documentUri = documentUri,
-                context = context,
-            )
-        }
-    }
-
-    fun fetchAvailability(tid: Int, month: String? = null, force: Boolean = false) {
-        val key = "$tid|${month.orEmpty()}"
-        if (!availabilityGate.tryStart(key, force)) return
-        viewModelScope.launch {
-            _avail.value = Result.Loading
-            var success = false
-            try {
-                val result = availRepo.fetch(tid, month)
-                success = result is Result.Success
-                _avail.value = result
-            } finally {
-                availabilityGate.finish(key, success)
-            }
-        }
-    }
-    fun fetchReviews(tid: Int, page: Int? = null, limit: Int = 10, force: Boolean = false) {
-        val key = "$tid|${page ?: 0}|$limit"
-        if (!reviewsGate.tryStart(key, force)) return
-        viewModelScope.launch {
-            _reviews.value = Result.Loading
-            var success = false
-            try {
-                val result = reviewRepo.fetch(
-                    tid,
-                    page,
-                    limit,
-                    cacheBust = if (force) System.currentTimeMillis() else null,
-                )
-                success = result is Result.Success
-                _reviews.value = result
-            } finally {
-                reviewsGate.finish(key, success)
-            }
-        }
-    }
-    fun submitReview(r: AddReviewRequest) { _addReview.value = Result.Loading; viewModelScope.launch { _addReview.value = reviewRepo.add(r) } }
-    fun updateProfile(r: UpdateTakerRequest) {
-        _updateState.value = Result.Loading
-        viewModelScope.launch {
-            val result = takerRepo.updateProfile(r)
-            _updateState.value = result
-            if (result is Result.Success) {
-                fetchTakerProfile(r.takerId, force = true)
-            }
-        }
-    }
-    fun updateClientProfile(r: UpdateClientProfileRequest) {
-        _updateState.value = Result.Loading
-        viewModelScope.launch {
-            _updateState.value = takerRepo.updateClientProfile(r)
-        }
-    }
-    fun cachedAvailability(tid: Int) = availRepo.getCached(tid)
-    fun cachedTaker(tid: Int) = takerRepo.getTaker(tid).map { it?.toModel() }
-    fun isFavorite(uid: Int, tid: Int) = favRepo.isFavorite(uid, tid)
-    fun toggleFavorite(uid: Int, tid: Int, isFav: Boolean) {
-        viewModelScope.launch {
-            if (isFav) favRepo.removeFavorite(uid, tid) else favRepo.addFavorite(uid, tid)
+            _resetPasswordState.value = authRepo.resetPassword(identity, otp, newPassword, phoneVerificationToken)
         }
     }
 }
@@ -745,6 +169,27 @@ class NotificationViewModel @Inject constructor(
 
     private val _markReadState = MutableLiveData<Result<NotificationReadData>>()
     val markReadState: LiveData<Result<NotificationReadData>> = _markReadState
+
+    private data class NotificationTarget(val role: String, val profileId: Int)
+
+    private fun notificationTargets(): List<NotificationTarget> {
+        val targets = mutableListOf<NotificationTarget>()
+        fun add(role: String, profileId: Int) {
+            if (role !in setOf(SessionManager.ROLE_CLIENT, SessionManager.ROLE_TAKER)) return
+            if (profileId <= 0) return
+            if (targets.none { it.role == role && it.profileId == profileId }) {
+                targets += NotificationTarget(role, profileId)
+            }
+        }
+
+        when (session.getRole()) {
+            SessionManager.ROLE_TAKER -> add(SessionManager.ROLE_TAKER, session.getTakerActorId())
+            SessionManager.ROLE_CLIENT -> add(SessionManager.ROLE_CLIENT, session.getClientActorId())
+        }
+        add(SessionManager.ROLE_TAKER, session.getTakerProfileId())
+        add(SessionManager.ROLE_CLIENT, session.getClientProfileId())
+        return targets
+    }
 
     fun fetchNotifications(force: Boolean = false) {
         if (!session.isLoggedIn() || session.isGuest()) {
@@ -763,7 +208,50 @@ class NotificationViewModel @Inject constructor(
         viewModelScope.launch {
             var success = false
             try {
-                val result = repo.fetchAll()
+                val targets = notificationTargets()
+                val result = if (targets.isEmpty()) {
+                    repo.fetchAll()
+                } else {
+                    val allNotifications = mutableListOf<NotificationItem>()
+                    var total = 0
+                    var unreadCount = 0
+                    var firstError: Result.Error? = null
+
+                    targets.forEach { target ->
+                        when (val targetResult = repo.fetchAll(target.role, target.profileId)) {
+                            is Result.Success -> {
+                                allNotifications += targetResult.data.notifications
+                                total += targetResult.data.total
+                                unreadCount += targetResult.data.unreadCount
+                            }
+                            is Result.Error -> {
+                                if (firstError == null) firstError = targetResult
+                            }
+                            Result.Loading -> Unit
+                        }
+                    }
+
+                    if (allNotifications.isEmpty() && firstError != null) {
+                        firstError
+                    } else {
+                        Result.Success(
+                            NotificationsResult(
+                                notifications = allNotifications
+                                    .distinctBy { "${it.recipientRole}:${it.id}" }
+                                    .sortedWith(
+                                        compareBy<NotificationItem> { it.isRead }
+                                            .thenByDescending { it.createdAt }
+                                            .thenByDescending { it.id }
+                                    ),
+                                total = total,
+                                unreadCount = unreadCount,
+                                page = 1,
+                                limit = allNotifications.size.coerceAtLeast(1),
+                                totalPages = 1,
+                            )
+                        )
+                    }
+                }
                 success = result is Result.Success
                 _notificationsState.value = result
             } finally {
@@ -772,7 +260,11 @@ class NotificationViewModel @Inject constructor(
         }
     }
 
-    fun markRead(notificationId: Int) {
+    fun markRead(notification: NotificationItem) {
+        markRead(notification.id, notification.recipientRole, notification.recipientId)
+    }
+
+    fun markRead(notificationId: Int, recipientRole: String? = null, recipientId: Int? = null) {
         if (!session.isLoggedIn() || session.isGuest()) {
             _markReadState.value = Result.Error("Notification profile not available")
             return
@@ -780,7 +272,7 @@ class NotificationViewModel @Inject constructor(
         _markReadState.value = Result.Loading
         notificationsGate.invalidate()
         viewModelScope.launch {
-            _markReadState.value = repo.markRead(notificationId)
+            _markReadState.value = repo.markRead(notificationId, recipientRole, recipientId)
         }
     }
 
@@ -792,7 +284,33 @@ class NotificationViewModel @Inject constructor(
         _markReadState.value = Result.Loading
         notificationsGate.invalidate()
         viewModelScope.launch {
-            _markReadState.value = repo.markAllRead()
+            val targets = notificationTargets()
+            if (targets.isEmpty()) {
+                _markReadState.value = repo.markAllRead()
+                return@launch
+            }
+
+            var updatedCount = 0
+            var firstError: Result.Error? = null
+            targets.forEach { target ->
+                when (val result = repo.markAllRead(target.role, target.profileId)) {
+                    is Result.Success -> updatedCount += result.data.updatedCount
+                    is Result.Error -> if (firstError == null) firstError = result
+                    Result.Loading -> Unit
+                }
+            }
+            _markReadState.value = if (firstError != null && updatedCount == 0) {
+                firstError
+            } else {
+                Result.Success(
+                    NotificationReadData(
+                        notificationId = 0,
+                        isRead = true,
+                        updatedCount = updatedCount,
+                        markAll = true,
+                    )
+                )
+            }
         }
     }
 }

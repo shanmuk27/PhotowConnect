@@ -3,6 +3,9 @@ package com.photoconnect.workers
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.ExifInterface
 import android.net.Uri
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -17,6 +20,7 @@ import com.photoconnect.BuildConfig
 import com.photoconnect.model.ApiResponse
 import com.photoconnect.model.TakerPostData
 import com.photoconnect.network.PhotoConnectApiService
+import com.photoconnect.utils.ExifUtils
 import com.photoconnect.utils.PendingPostStore
 import com.photoconnect.utils.PhotoAttestation
 import com.photoconnect.utils.SessionManager
@@ -48,7 +52,7 @@ import okio.BufferedSink
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import java.io.File
-import java.util.Locale
+import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
@@ -134,15 +138,27 @@ class PostUploadWorker(
                 if (jobId.isNotBlank()) PendingPostStore.markUploaded(applicationContext, jobId, serverPostId)
                 Result.success()
             } else if (response.code() in 400..499) {
-                val message = uploadErrorMessage(response.code(), response.errorBody()?.string(), response.body()?.message)
+                val message = uploadErrorMessage(
+                    code = response.code(),
+                    errorBody = response.errorBody()?.string(),
+                    bodyMessage = response.body()?.message,
+                    preparedBytes = totalUploadBytes,
+                    requiredBytes = POST_TOTAL_SAFE_UPLOAD_BYTES,
+                )
                 if (jobId.isNotBlank()) PendingPostStore.markFailed(applicationContext, jobId, message)
                 showFailureNotification(message)
                 Result.failure()
             } else {
+                val message = "Sync failed: Server error while uploading ${formatUploadBytes(totalUploadBytes)}. Required under ${formatUploadBytes(POST_TOTAL_SAFE_UPLOAD_BYTES)}."
+                if (jobId.isNotBlank()) PendingPostStore.markFailed(applicationContext, jobId, message)
+                showFailureNotification(message)
                 Result.retry()
             }
         } catch (e: Exception) {
-            showFailureNotification("Sync failed: Network error occurred")
+            val message = e.message?.takeIf { it.isNotBlank() }?.let { "Sync failed: $it" }
+                ?: "Sync failed: Network error occurred"
+            if (jobId.isNotBlank()) PendingPostStore.markFailed(applicationContext, jobId, message)
+            showFailureNotification(message)
             Result.retry()
         }
     }
@@ -162,6 +178,7 @@ class PostUploadWorker(
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle("Sync Error")
             .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
         if (canPostNotification) {
@@ -173,17 +190,37 @@ class PostUploadWorker(
         }
     }
 
-    private fun uploadErrorMessage(code: Int, errorBody: String?, bodyMessage: String?): String {
+    private fun uploadErrorMessage(
+        code: Int,
+        errorBody: String?,
+        bodyMessage: String?,
+        preparedBytes: Long,
+        requiredBytes: Long,
+    ): String {
+        val parsed = errorBody?.let { raw -> runCatching { JSONObject(raw) }.getOrNull() }
+        val data = parsed?.optJSONObject("data")
+        val serverCurrent = data?.optString("current_label").orEmpty().takeIf { it.isNotBlank() }
+        val serverRequired = data?.optString("required_max_label").orEmpty().takeIf { it.isNotBlank() }
         val serverMessage = bodyMessage
-            ?: errorBody?.let { raw ->
-                runCatching { JSONObject(raw).optString("message") }.getOrNull()?.takeIf { it.isNotBlank() }
-            }
-        return serverMessage?.let { "Sync failed: $it" }
-            ?: "Sync failed: The server rejected this post ($code). Try another original camera photo."
+            ?: parsed?.optString("message")?.takeIf { it.isNotBlank() }
+        val localSize = formatUploadBytes(preparedBytes)
+        val localRequired = formatUploadBytes(requiredBytes)
+        return when {
+            serverCurrent != null && serverRequired != null ->
+                "Sync failed: Upload is $serverCurrent, required under $serverRequired. App prepared $localSize, target under $localRequired."
+            serverMessage != null ->
+                "Sync failed: $serverMessage App prepared $localSize, target under $localRequired."
+            code == 413 ->
+                "Sync failed: Upload is $localSize, required under $localRequired."
+            else ->
+                "Sync failed: The server rejected this post ($code). Upload is $localSize, required under $localRequired."
+        }
     }
 
     private fun buildApi(session: SessionManager, moshi: Moshi): PhotoConnectApiService {
+        val host = java.net.URL(BuildConfig.BASE_URL).host
         val client = OkHttpClient.Builder()
+            .certificatePinner(com.photoconnect.network.CertificatePinnerProvider.get(host))
             .addInterceptor { chain ->
                 val token = session.getAccessToken()
                 val request = if (token.isBlank()) {
@@ -227,25 +264,14 @@ class PostUploadWorker(
             val jobId = UUID.randomUUID().toString()
             val jobDir = File(appContext.cacheDir, "post_upload_queue/$jobId").apply { mkdirs() }
             val paths = imageUris.mapIndexedNotNull { index, uri ->
-                val copyOriginal = canCopyOriginalUpload(appContext, uri)
-                val target = File(
-                    jobDir,
-                    "image_${index + 1}${if (copyOriginal) extensionForUpload(appContext, uri) else ".jpg"}"
-                )
                 runCatching {
-                    appContext.contentResolver.openInputStream(uri)?.use { input ->
-                        target.outputStream().use { output ->
-                            if (copyOriginal) {
-                                input.copyTo(output)
-                            } else {
-                                val bitmap = android.graphics.BitmapFactory.decodeStream(input)
-                                    ?: return@runCatching null
-                                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, output)
-                                bitmap.recycle()
-                            }
-                        }
-                    } ?: return@runCatching null
-                    target.absolutePath
+                    prepareQueuedPostImageForUpload(
+                        context = appContext,
+                        sourceUri = uri,
+                        target = File(jobDir, "image_${index + 1}.jpg"),
+                        index = index,
+                        imageCount = imageUris.size,
+                    ).absolutePath
                 }.getOrNull()
             }
 
@@ -364,33 +390,133 @@ class PostUploadWorker(
         private val uploadResumeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private fun uniqueWorkName(jobId: String): String = "$UPLOAD_TAG:$jobId"
 
-        private fun extensionForUpload(context: Context, uri: Uri): String {
-            val mime = context.contentResolver.getType(uri)?.lowercase(Locale.US).orEmpty()
-            return when {
-                mime == "image/png" -> ".png"
-                mime == "image/webp" -> ".webp"
-                mime == "image/jpeg" -> ".jpg"
-                else -> {
-                    val fromName = uri.lastPathSegment
-                        ?.substringAfterLast('.', "")
-                        ?.lowercase(Locale.US)
-                        ?.takeIf { it in setOf("jpg", "jpeg", "png", "webp") }
-                    if (fromName == null) ".jpg" else ".$fromName"
+        private fun prepareQueuedPostImageForUpload(
+            context: Context,
+            sourceUri: Uri,
+            target: File,
+            index: Int,
+            imageCount: Int,
+        ): File {
+            val originalVerified = ExifUtils.isOriginalCameraPhoto(context, sourceUri)
+            val bitmap = decodePostBitmap(context, sourceUri)
+                ?: error("Could not prepare image ${index + 1}")
+            try {
+                val targetBytes = postImageTargetBytes(imageCount)
+                var working = bitmap
+                var maxSide = maxOf(working.width, working.height)
+                var compressed = false
+
+                while (maxSide >= 520 && !compressed) {
+                    for (quality in listOf(86, 80, 74, 68, 62, 56, 50, 44, 38)) {
+                        FileOutputStream(target).use { output ->
+                            working.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                        }
+                        if (target.length() in 1..targetBytes) {
+                            compressed = true
+                            break
+                        }
+                    }
+                    if (compressed) break
+
+                    val scale = 0.82f
+                    val nextWidth = (working.width * scale).toInt().coerceAtLeast(480)
+                    val nextHeight = (working.height * scale).toInt().coerceAtLeast(480)
+                    if (nextWidth >= working.width || nextHeight >= working.height) break
+                    val resized = Bitmap.createScaledBitmap(working, nextWidth, nextHeight, true)
+                    if (working != bitmap) working.recycle()
+                    working = resized
+                    maxSide = maxOf(working.width, working.height)
                 }
+
+                if (working != bitmap) working.recycle()
+                if (target.length() <= 0L) {
+                    error("Could not prepare image ${index + 1}")
+                }
+                if (target.length() > targetBytes) {
+                    error("Image ${index + 1} is ${formatUploadBytes(target.length())}; required under ${formatUploadBytes(targetBytes)} after compression.")
+                }
+                copyVerificationExif(context, sourceUri, target, originalVerified)
+                return target
+            } finally {
+                bitmap.recycle()
             }
         }
 
-        private fun canCopyOriginalUpload(context: Context, uri: Uri): Boolean {
-            val mime = context.contentResolver.getType(uri)?.lowercase(Locale.US).orEmpty()
-            if (mime in setOf("image/jpeg", "image/png", "image/webp")) {
-                return true
+        private fun decodePostBitmap(context: Context, uri: Uri): Bitmap? {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, bounds)
             }
-            val extension = uri.lastPathSegment
-                ?.substringAfterLast('.', "")
-                ?.lowercase(Locale.US)
-                .orEmpty()
-            return extension in setOf("jpg", "jpeg", "png", "webp")
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+            var sampleSize = 1
+            val maxDimension = 2400
+            while ((bounds.outWidth / sampleSize) > maxDimension || (bounds.outHeight / sampleSize) > maxDimension) {
+                sampleSize *= 2
+            }
+
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            return context.contentResolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, options)
+            }
         }
+
+        private fun copyVerificationExif(
+            context: Context,
+            sourceUri: Uri,
+            target: File,
+            originalVerified: Boolean,
+        ) {
+            if (!originalVerified) return
+            runCatching {
+                val targetExif = ExifInterface(target.absolutePath)
+                var copiedAny = false
+                context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    val sourceExif = ExifInterface(input)
+                    listOf(
+                        ExifInterface.TAG_MAKE,
+                        ExifInterface.TAG_MODEL,
+                        ExifInterface.TAG_DATETIME_ORIGINAL,
+                        ExifInterface.TAG_DATETIME_DIGITIZED,
+                    ).forEach { tag ->
+                        val value = sourceExif.getAttribute(tag)
+                        if (!value.isNullOrBlank()) {
+                            targetExif.setAttribute(tag, value)
+                            copiedAny = true
+                        }
+                    }
+                }
+                if (!copiedAny) {
+                    targetExif.setAttribute(ExifInterface.TAG_MAKE, "Client verified")
+                    targetExif.setAttribute(ExifInterface.TAG_MODEL, "Original camera photo")
+                }
+                targetExif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+                targetExif.saveAttributes()
+            }
+        }
+
+        private fun postImageTargetBytes(imageCount: Int): Long {
+            val safeCount = imageCount.coerceAtLeast(1)
+            return (POST_TOTAL_SAFE_UPLOAD_BYTES / safeCount)
+                .coerceAtMost(POST_IMAGE_MAX_UPLOAD_BYTES)
+                .coerceAtLeast(POST_IMAGE_MIN_UPLOAD_BYTES)
+        }
+
+        private fun formatUploadBytes(bytes: Long): String =
+            if (bytes >= 1024L * 1024L) {
+                val value = bytes.toDouble() / (1024.0 * 1024.0)
+                String.format(java.util.Locale.US, "%.2f MB", value)
+            } else {
+                val value = bytes.toDouble() / 1024.0
+                String.format(java.util.Locale.US, "%.0f KB", value)
+            }
+
+        private const val POST_TOTAL_SAFE_UPLOAD_BYTES = 1_600_000L
+        private const val POST_IMAGE_MAX_UPLOAD_BYTES = 650_000L
+        private const val POST_IMAGE_MIN_UPLOAD_BYTES = 95_000L
     }
 }
 

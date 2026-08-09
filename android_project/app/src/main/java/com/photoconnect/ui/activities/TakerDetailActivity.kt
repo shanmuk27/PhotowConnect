@@ -12,8 +12,10 @@ import android.view.WindowManager
 import android.widget.ArrayAdapter
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.recyclerview.widget.GridLayoutManager
@@ -34,6 +36,7 @@ import com.photoconnect.model.TakerPost
 import com.photoconnect.model.TakerPostImage
 import com.photoconnect.model.TakerTrustSummary
 import com.photoconnect.repository.Result
+import com.photoconnect.repository.TrustRepository
 import com.photoconnect.ui.adapters.AccountPostAdapter
 import com.photoconnect.ui.adapters.HeroImage
 import com.photoconnect.ui.adapters.HeroImagePagerAdapter
@@ -42,8 +45,15 @@ import com.photoconnect.ui.views.AvailabilityCalendarView
 import com.photoconnect.utils.*
 import com.photoconnect.viewmodel.AuthViewModel
 import com.photoconnect.viewmodel.BookingViewModel
-import com.photoconnect.viewmodel.TakerDetailViewModel
+import com.photoconnect.viewmodel.TakerAccountViewModel
+import com.photoconnect.viewmodel.TakerAvailabilityViewModel
+import com.photoconnect.viewmodel.TakerFavoritesViewModel
+import com.photoconnect.viewmodel.TakerPostsViewModel
+import com.photoconnect.viewmodel.TakerProfileViewModel
+import com.photoconnect.viewmodel.TakerReviewsViewModel
+import com.photoconnect.viewmodel.TakerTrustViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -60,11 +70,18 @@ class TakerDetailActivity : AppCompatActivity() {
     }
 
     private lateinit var b: ActivityTakerDetailBinding
-    private val detailVm: TakerDetailViewModel by viewModels()
+    private val profileVm: TakerProfileViewModel by viewModels()
+    private val availVm: TakerAvailabilityViewModel by viewModels()
+    private val reviewsVm: TakerReviewsViewModel by viewModels()
+    private val trustVm: TakerTrustViewModel by viewModels()
+    private val favVm: TakerFavoritesViewModel by viewModels()
+    private val accountVm: TakerAccountViewModel by viewModels()
+    private val postsVm: TakerPostsViewModel by viewModels()
     private val bookingVm: BookingViewModel by viewModels()
     private val authVm: AuthViewModel by viewModels()
 
     @Inject lateinit var session: SessionManager
+    @Inject lateinit var trustRepo: TrustRepository
 
     private var takerId = 0
     private var takerName = ""
@@ -87,6 +104,8 @@ class TakerDetailActivity : AppCompatActivity() {
     private var currentReviewCount = 0
     private var takerTrust: TakerTrustSummary? = null
     private var studioTrust: StudioTrustSummary? = null
+    private var viewerTakerTrust: TakerTrustSummary? = null
+    private var viewerTakerTrustLoading = false
     private var pendingStudioDocumentUri: Uri? = null
     private var pendingStudioDocumentType: String = "shop_license"
     private var pendingStudioDocumentLabel: android.widget.TextView? = null
@@ -96,6 +115,7 @@ class TakerDetailActivity : AppCompatActivity() {
     private var reviewChangedForResult = false
     private var pendingReviewRating: Int? = null
     private var pendingReviewComment: String? = null
+    private var latestTakerLocationText: String = ""
 
     private val heroAdapter = HeroImagePagerAdapter()
     private var heroImages: List<HeroImage> = emptyList()
@@ -157,10 +177,10 @@ class TakerDetailActivity : AppCompatActivity() {
         setupObservers()
         setupListeners()
 
-        detailVm.fetchTakerProfile(takerId)
-        detailVm.fetchAvailability(takerId, month = b.calendarView.getCurrentMonthString().take(7))
-        detailVm.fetchReviews(takerId)
-        detailVm.fetchTrustStatus(
+        profileVm.fetchTakerProfile(takerId)
+        availVm.fetchAvailability(takerId, month = b.calendarView.getCurrentMonthString().take(7))
+        reviewsVm.fetchReviews(takerId)
+        trustVm.fetchTrustStatus(
             takerId = takerId,
             clientId = session.getClientActorId().takeIf { session.hasClientFeatures() && it > 0 },
         )
@@ -170,7 +190,7 @@ class TakerDetailActivity : AppCompatActivity() {
     private fun setupCalendarMonthNavigation() {
         b.calendarView.onMonthChanged = { ym ->
             updateDetailCalendarTitle()
-            detailVm.fetchAvailability(takerId, ym.take(7))
+            availVm.fetchAvailability(takerId, ym.take(7))
         }
         b.btnCalendarPrevMonth.setOnClickListener { b.calendarView.prevMonth() }
         b.btnCalendarNextMonth.setOnClickListener { b.calendarView.nextMonth() }
@@ -194,7 +214,8 @@ class TakerDetailActivity : AppCompatActivity() {
     private fun setupStaticInfo() {
         b.tvTakerName.text = takerName
         b.tvServiceType.text = serviceTypes.toServiceSummary(this)
-        b.tvCity.text = intent.getStringExtra(EXTRA_CITY) ?: ""
+        latestTakerLocationText = intent.getStringExtra(EXTRA_CITY).orEmpty()
+        renderTakerLocation()
         val rating = intent.getFloatExtra(EXTRA_RATING, 0f)
         b.ratingBar.rating = rating
         b.tvRating.text = if (rating > 0) "%.1f".format(rating) else getString(R.string.account_new_badge)
@@ -221,7 +242,7 @@ class TakerDetailActivity : AppCompatActivity() {
         b.rvReviews.adapter = reviewAdapter
         b.rvReviews.setHasFixedSize(false)
 
-        detailVm.cachedAvailability(takerId).observe(this) { 
+        availVm.cachedAvailability(takerId).observe(this) { 
             val calendarState = it.toCalendarState()
             availabilityByDate = calendarState.first
             availabilityDayPartByDate = calendarState.second
@@ -230,11 +251,11 @@ class TakerDetailActivity : AppCompatActivity() {
     }
 
     private fun setupObservers() {
-        detailVm.cachedTaker(takerId).observe(this) { taker ->
+        profileVm.cachedTaker(takerId).observe(this) { taker ->
             taker?.let { renderTakerSnapshot(it, allowFavoriteFromPayload = false) }
         }
 
-        detailVm.takerState.observe(this) { result ->
+        profileVm.takerState.observe(this) { result ->
             if (result !is Result.Success) return@observe
             renderTakerSnapshot(result.data, allowFavoriteFromPayload = true)
         }
@@ -242,7 +263,7 @@ class TakerDetailActivity : AppCompatActivity() {
         if (session.isLoggedIn() && !session.isGuest()) {
             val favoriteActorRole = session.getFavoriteActorRole()
             val favoriteActorId = session.getFavoriteActorId()
-            detailVm.isFavorite(favoriteActorId, takerId).observe(this) { cachedFavorite ->
+            favVm.isFavorite(favoriteActorId, takerId).observe(this) { cachedFavorite ->
                 localFavoriteObserved = true
                 if (!favoriteToggleInFlight) {
                     confirmedIsFavorite = cachedFavorite
@@ -250,12 +271,12 @@ class TakerDetailActivity : AppCompatActivity() {
                 isFavorite = cachedFavorite
                 renderFavoriteButton()
             }
-            detailVm.fetchFavoriteStatus(takerId, favoriteActorRole, favoriteActorId)
-            detailVm.favoriteStatusState.observe(this) { result ->
+            favVm.fetchFavoriteStatus(takerId, favoriteActorRole, favoriteActorId)
+            favVm.favoriteStatusState.observe(this) { result ->
                 if (result is Result.Error && !favoriteToggleInFlight) Unit
             }
 
-            detailVm.toggleFavoriteState.observe(this) { result ->
+            favVm.toggleFavoriteState.observe(this) { result ->
                 when (result) {
                     is Result.Success -> {
                         favoriteToggleInFlight = false
@@ -283,10 +304,23 @@ class TakerDetailActivity : AppCompatActivity() {
         observeReviewState()
         observePostState()
         observePostActionStates()
+        accountVm.reportUserState.observe(this) { result ->
+            when (result) {
+                is Result.Loading -> Unit
+                is Result.Success -> toast(getString(R.string.report_submitted))
+                is Result.Error -> toast(getString(R.string.report_failed, result.message))
+            }
+        }
     }
 
     private fun renderTakerSnapshot(taker: Taker, allowFavoriteFromPayload: Boolean) {
         renderHeroImage(taker.profileImageUrl, taker.profileThumbUrl)
+        if (allowFavoriteFromPayload) {
+            latestTakerLocationText = listOf(taker.city, taker.state)
+                .filter { it.isNotBlank() }
+                .joinToString(", ")
+            renderTakerLocation()
+        }
         b.ratingBar.rating = taker.avgRating
         b.tvRating.text = if (taker.avgRating > 0f) {
             getString(R.string.rating_with_count, taker.avgRating, taker.reviewCount)
@@ -327,34 +361,47 @@ class TakerDetailActivity : AppCompatActivity() {
         b.tvLanguages.text = taker.languages ?: getString(R.string.languages_default)
 
         b.btnCall.setOnClickListener {
-            if (!ensureStudioContactAllowed()) return@setOnClickListener
-            val phone = taker.phone?.trim().orEmpty()
-            if (phone.isBlank()) {
-                toast(getString(R.string.error_phone))
-                return@setOnClickListener
-            }
-            try {
-                startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
-            } catch (_: Exception) {
-                toast(getString(R.string.could_not_start_call))
+            runWhenDirectContactAllowed {
+                val digits = taker.phone?.filter(Char::isDigit).orEmpty()
+                val phone = when {
+                    digits.length == 10 -> digits
+                    digits.length == 11 && digits.startsWith("0") -> digits.takeLast(10)
+                    digits.length == 12 && digits.startsWith("91") -> digits.takeLast(10)
+                    else -> ""
+                }
+                if (phone.length != 10) {
+                    toast(getString(R.string.error_phone))
+                    return@runWhenDirectContactAllowed
+                }
+                try {
+                    startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
+                } catch (_: Exception) {
+                    toast(getString(R.string.could_not_start_call))
+                }
             }
         }
 
         b.btnEmail.setOnClickListener {
-            if (!ensureStudioContactAllowed()) return@setOnClickListener
-            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(taker.email)}")).apply {
-                putExtra(Intent.EXTRA_SUBJECT, "PhotoConnect enquiry")
-                putExtra(Intent.EXTRA_TEXT, "Hello ${taker.fullName}, I saw your profile on PhotoConnect.")
-            }
-            try {
-                startActivity(intent)
-            } catch (_: Exception) {
-                toast(getString(R.string.could_not_start_email))
+            runWhenDirectContactAllowed {
+                val email = taker.email.trim()
+                if (email.isBlank() || !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+                    toast(getString(R.string.could_not_start_email))
+                    return@runWhenDirectContactAllowed
+                }
+                val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(email)}")).apply {
+                    putExtra(Intent.EXTRA_SUBJECT, "TakerConnect enquiry")
+                    putExtra(Intent.EXTRA_TEXT, "Hello ${taker.fullName}, I saw your profile on TakerConnect.")
+                }
+                try {
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    toast(getString(R.string.could_not_start_email))
+                }
             }
         }
 
         b.tvCity.setOnClickListener {
-            val query = listOf(taker.city, taker.state).filter { it.isNotBlank() }.joinToString(", ")
+            val query = latestTakerLocationText.trim()
             if (query.isBlank()) return@setOnClickListener
             val gmmIntentUri = Uri.parse("geo:0,0?q=${Uri.encode(query)}")
             val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
@@ -388,6 +435,26 @@ class TakerDetailActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
+        b.btnReportTaker.isVisible = !(session.isTaker() && session.getTakerActorId() == takerId)
+        b.btnReportTaker.setOnClickListener {
+            if (!session.isLoggedIn() || session.isGuest()) {
+                toast(getString(R.string.login))
+                startActivity(Intent(this, LoginActivity::class.java))
+                return@setOnClickListener
+            }
+            if (session.isTaker() && session.getTakerActorId() == takerId) {
+                toast(getString(R.string.cannot_save_own_profile))
+                return@setOnClickListener
+            }
+            showReportDialog(
+                targetRole = SessionManager.ROLE_TAKER,
+                targetId = takerId,
+                displayName = takerName.ifBlank { getString(R.string.booking_default_taker) },
+                contextType = "profile",
+                contextId = takerId,
+            )
+        }
+
         b.btnFavorite.setOnClickListener {
             if (!session.isLoggedIn() || session.isGuest()) {
                 toast(getString(R.string.sign_in_favorite_creators))
@@ -405,7 +472,7 @@ class TakerDetailActivity : AppCompatActivity() {
             isFavorite = target
             renderFavoriteButton()
             markProfileChanged(favoriteChanged = true)
-            detailVm.toggleFavoriteRemote(takerId, session.getFavoriteActorRole(), session.getFavoriteActorId(), target)
+            favVm.toggleFavoriteRemote(takerId, session.getFavoriteActorRole(), session.getFavoriteActorId(), target)
             toast(if (target) getString(R.string.saved_to_favorites) else getString(R.string.removed_from_favorites))
         }
 
@@ -467,6 +534,60 @@ class TakerDetailActivity : AppCompatActivity() {
         }
     }
 
+    private fun showReportDialog(
+        targetRole: String,
+        targetId: Int,
+        displayName: String,
+        contextType: String?,
+        contextId: Int?,
+    ) {
+        val content = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, 0, pad, 0)
+        }
+        val reasonInput = com.google.android.material.textfield.TextInputEditText(this).apply {
+            minLines = 2
+        }
+        val reasonLayout = com.google.android.material.textfield.TextInputLayout(this).apply {
+            hint = getString(R.string.report_reason_hint)
+            addView(reasonInput)
+        }
+        val detailsInput = com.google.android.material.textfield.TextInputEditText(this).apply {
+            minLines = 3
+        }
+        val detailsLayout = com.google.android.material.textfield.TextInputLayout(this).apply {
+            hint = getString(R.string.report_details_hint)
+            addView(detailsInput)
+        }
+        content.addView(reasonLayout)
+        content.addView(detailsLayout)
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.report_account_title, displayName))
+            .setView(content)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.submit, null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val reason = reasonInput.text?.toString()?.trim().orEmpty()
+            if (reason.isBlank()) {
+                reasonLayout.error = getString(R.string.report_reason_required)
+                return@setOnClickListener
+            }
+            reasonLayout.error = null
+            accountVm.submitUserReport(
+                targetRole = targetRole,
+                targetId = targetId,
+                reason = reason,
+                details = detailsInput.text?.toString()?.trim()?.ifBlank { null },
+                contextType = contextType,
+                contextId = contextId,
+            )
+            dialog.dismiss()
+        }
+    }
+
     private fun openUrl(url: String?) {
         val raw = url?.trim().orEmpty()
         if (raw.isBlank()) return
@@ -519,12 +640,12 @@ class TakerDetailActivity : AppCompatActivity() {
         b.btnFavorite.imageAlpha = 255
         b.btnFavorite.setColorFilter(
             if (isFavorite) getColor(R.color.colorStar)
-            else MaterialColors.getColor(b.btnFavorite, com.google.android.material.R.attr.colorOnSurface)
+            else getColor(android.R.color.white)
         )
     }
 
     private fun observeTrustState() {
-        detailVm.trustStatusState.observe(this) { result ->
+        trustVm.trustStatusState.observe(this) { result ->
             when (result) {
                 is Result.Success -> {
                     takerTrust = result.data.takerTrust ?: takerTrust
@@ -536,7 +657,7 @@ class TakerDetailActivity : AppCompatActivity() {
                 Result.Loading -> Unit
             }
         }
-        detailVm.studioVerificationState.observe(this) { result ->
+        trustVm.studioVerificationState.observe(this) { result ->
             when (result) {
                 is Result.Success -> {
                     studioTrust = result.data.studioTrust ?: studioTrust
@@ -550,7 +671,7 @@ class TakerDetailActivity : AppCompatActivity() {
                 Result.Loading -> Unit
             }
         }
-        detailVm.endorsementState.observe(this) { result ->
+        trustVm.endorsementState.observe(this) { result ->
             when (result) {
                 is Result.Success -> {
                     takerTrust = result.data.takerTrust ?: takerTrust
@@ -567,7 +688,7 @@ class TakerDetailActivity : AppCompatActivity() {
                 Result.Loading -> Unit
             }
         }
-        detailVm.verificationDocumentState.observe(this) { result ->
+        trustVm.verificationDocumentState.observe(this) { result ->
             when (result) {
                 is Result.Success -> {
                     studioTrust = result.data.studioTrust ?: studioTrust
@@ -597,13 +718,9 @@ class TakerDetailActivity : AppCompatActivity() {
             else -> getString(R.string.trust_unverified)
         }
         val isTakerVerified = stage in setOf("verified", "trusted", "pro_verified")
-        val badgeColor = when (stage) {
-            "pro_verified" -> "#7C3AED"
-            "trusted" -> "#1D4ED8"
-            "verified" -> "#166534"
-            else -> "#DC2626"
-        }
-        b.tvTrustBadge.backgroundTintList = ColorStateList.valueOf(Color.parseColor(badgeColor))
+        val (badgeTextColor, badgeBgColor) = trustBadgeColors(this, stage)
+        b.tvTrustBadge.setTextColor(badgeTextColor)
+        b.tvTrustBadge.backgroundTintList = ColorStateList.valueOf(badgeBgColor)
         b.tvTakerName.compoundDrawablePadding = resources.getDimensionPixelSize(R.dimen.spacing_xs)
         b.tvTakerName.setCompoundDrawablesRelativeWithIntrinsicBounds(
             0,
@@ -612,7 +729,7 @@ class TakerDetailActivity : AppCompatActivity() {
             0,
         )
         b.tvTakerName.compoundDrawableTintList = if (isTakerVerified) {
-            ColorStateList.valueOf(Color.parseColor("#166534"))
+            ColorStateList.valueOf(verifiedCheckTint(this))
         } else {
             null
         }
@@ -662,6 +779,16 @@ class TakerDetailActivity : AppCompatActivity() {
         b.btnCall.isVisible = showContactActions
         b.btnBookNow.isVisible = !isOwnProfile
         b.btnBookNow.text = getString(R.string.book_selected_date)
+    }
+
+    private fun renderTakerLocation() {
+        val location = latestTakerLocationText.trim()
+        b.tvCity.text = if (location.isNotBlank()) {
+            location
+        } else {
+            getString(R.string.location_hidden_until_verified)
+        }
+        b.tvCity.isEnabled = location.isNotBlank()
     }
 
     private fun maybeShowUnverifiedTakerWarning() {
@@ -729,7 +856,7 @@ class TakerDetailActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             dialog.dismiss()
-            detailVm.toggleTakerEndorsement(takerId, clientId, true, otp)
+            trustVm.toggleTakerEndorsement(takerId, clientId, true, otp)
         }
         otpInput.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -743,19 +870,29 @@ class TakerDetailActivity : AppCompatActivity() {
         authVm.sendEmailOtp(email, purpose = "endorsement")
     }
 
-    private fun ensureStudioContactAllowed(): Boolean {
+    private fun runWhenDirectContactAllowed(onAllowed: () -> Unit) {
         if (session.isGuest() || !session.isLoggedIn()) {
             toast(getString(R.string.sign_in_to_book))
             startActivity(Intent(this, LoginActivity::class.java))
-            return false
+            return
         }
+        if (session.isTaker()) {
+            ensureTakerContactAllowed(onAllowed)
+            return
+        }
+        if (ensureStudioContactAllowed()) {
+            onAllowed()
+        }
+    }
+
+    private fun ensureStudioContactAllowed(): Boolean {
         if (!session.hasClientFeatures()) {
             toast(getString(R.string.account_cannot_place_bookings))
             return false
         }
         if (studioTrust == null) {
             toast(getString(R.string.checking_studio_verification))
-            detailVm.fetchTrustStatus(
+            trustVm.fetchTrustStatus(
                 takerId = takerId,
                 clientId = session.getClientActorId().takeIf { session.hasClientFeatures() && it > 0 },
             )
@@ -767,6 +904,86 @@ class TakerDetailActivity : AppCompatActivity() {
         }
         return true
     }
+
+    private fun ensureTakerContactAllowed(onAllowed: () -> Unit) {
+        val viewerTakerId = session.getTakerActorId()
+        if (viewerTakerId <= 0) {
+            toast(getString(R.string.account_cannot_place_bookings))
+            return
+        }
+        if (viewerTakerId == takerId) {
+            toast(getString(R.string.cannot_contact_own_profile))
+            return
+        }
+
+        viewerTakerTrust?.let {
+            handleViewerTakerTrustForContact(it, onAllowed)
+            return
+        }
+        if (viewerTakerTrustLoading) {
+            toast(getString(R.string.checking_taker_verification))
+            return
+        }
+
+        viewerTakerTrustLoading = true
+        toast(getString(R.string.checking_taker_verification))
+        lifecycleScope.launch {
+            when (val result = trustRepo.getTrustStatus(takerId = viewerTakerId, cacheBust = System.currentTimeMillis())) {
+                is Result.Success -> {
+                    viewerTakerTrust = result.data.takerTrust
+                    val loadedTrust = result.data.takerTrust
+                    if (loadedTrust != null) {
+                        handleViewerTakerTrustForContact(loadedTrust, onAllowed)
+                    } else {
+                        openTakerVerificationForContact(null)
+                    }
+                }
+                is Result.Error -> toast(result.message)
+                Result.Loading -> Unit
+            }
+            viewerTakerTrustLoading = false
+        }
+    }
+
+    private fun handleViewerTakerTrustForContact(
+        trust: TakerTrustSummary,
+        onAllowed: () -> Unit,
+    ) {
+        val stage = trust.stage.lowercase()
+        if (stage in setOf("verified", "trusted", "pro_verified")) {
+            onAllowed()
+            return
+        }
+        val needsPortfolio = verificationStatusNeedsInput(trust.portfolioStatus)
+        val needsAadhaar = verificationStatusNeedsInput(trust.aadhaarStatus)
+        if (!needsPortfolio && !needsAadhaar) {
+            toast(getString(R.string.verification_pending_review))
+            return
+        }
+        openTakerVerificationForContact(trust)
+    }
+
+    private fun openTakerVerificationForContact(trust: TakerTrustSummary?) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.verification_prompt_title)
+            .setMessage(R.string.direct_contact_verification_body)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.continue_action) { _, _ ->
+                startActivity(Intent(this, VerificationActivity::class.java).apply {
+                    putExtra("ROLE", "taker")
+                    putExtra("NEEDS_PORTFOLIO", verificationStatusNeedsInput(trust?.portfolioStatus))
+                    putExtra("NEEDS_AADHAAR", verificationStatusNeedsInput(trust?.aadhaarStatus))
+                    putExtra("UPLOADED_POST_COUNT", -1)
+                })
+            }
+            .show()
+    }
+
+    private fun verificationStatusNeedsInput(status: String?): Boolean =
+        status.isNullOrBlank() ||
+            status.equals("not_submitted", ignoreCase = true) ||
+            status.equals("unverified", ignoreCase = true) ||
+            status.equals("rejected", ignoreCase = true)
 
     private fun showStudioVerificationDialog() {
         val clientId = session.getClientActorId()
@@ -845,22 +1062,22 @@ class TakerDetailActivity : AppCompatActivity() {
                 }
                 gstLayout.error = null
                 when {
-                    gstin.isNotBlank() -> detailVm.submitStudioVerification(
+                    gstin.isNotBlank() -> trustVm.submitStudioVerification(
                         clientId = clientId,
                         verificationPath = "gst",
                         gstin = gstin,
                     )
-                    mapsUrl.isNotBlank() -> detailVm.submitStudioVerification(
+                    mapsUrl.isNotBlank() -> trustVm.submitStudioVerification(
                         clientId = clientId,
                         verificationPath = "google_maps",
                         googleMapsUrl = mapsUrl,
                     )
                     pendingStudioDocumentUri != null -> {
-                        detailVm.submitStudioVerification(
+                        trustVm.submitStudioVerification(
                             clientId = clientId,
                             verificationPath = "shop_license",
                         )
-                        detailVm.uploadVerificationDocument(
+                        trustVm.uploadVerificationDocument(
                             targetRole = "studio",
                             targetId = clientId,
                             documentType = pendingStudioDocumentType,
@@ -966,7 +1183,7 @@ class TakerDetailActivity : AppCompatActivity() {
             bookingSheetBinding = null
         }
         dlg.show()
-        dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        dlg.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
     private fun applyBookingDayPartAvailability(bs: BottomSheetBookingBinding) {
@@ -1050,7 +1267,7 @@ class TakerDetailActivity : AppCompatActivity() {
                 toast(getString(R.string.give_rating))
                 return@setOnClickListener
             }
-            detailVm.submitReview(
+            reviewsVm.submitReview(
                 AddReviewRequest(takerId, session.getClientActorId(), rating, bs.etReview.text?.toString()?.trim())
             )
             pendingReviewRating = rating
@@ -1062,7 +1279,7 @@ class TakerDetailActivity : AppCompatActivity() {
             reviewSheetBinding = null
         }
         dlg.show()
-        dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        dlg.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
     private fun observeBookingState() {
@@ -1091,7 +1308,7 @@ class TakerDetailActivity : AppCompatActivity() {
     }
 
     private fun observeReviewState() {
-        detailVm.reviews.observe(this) { r ->
+        reviewsVm.reviews.observe(this) { r ->
             when (r) {
                 is Result.Success -> {
                     currentReviewCount = r.data.total
@@ -1122,7 +1339,7 @@ class TakerDetailActivity : AppCompatActivity() {
                 Result.Loading -> Unit
             }
         }
-        detailVm.addReview.observe(this) { r ->
+        reviewsVm.addReview.observe(this) { r ->
             val bs = reviewSheetBinding ?: return@observe
             when (r) {
                 is Result.Loading -> {
@@ -1133,13 +1350,13 @@ class TakerDetailActivity : AppCompatActivity() {
                     toast(getString(R.string.review_submitted))
                     applySubmittedReviewOptimistically(r.data.id)
                     markProfileChanged(reviewChanged = true)
-                    detailVm.fetchTakerProfile(takerId, force = true)
-                    detailVm.fetchTrustStatus(
+                    profileVm.fetchTakerProfile(takerId, force = true)
+                    trustVm.fetchTrustStatus(
                         takerId = takerId,
                         clientId = session.getClientActorId().takeIf { session.hasClientFeatures() && it > 0 },
                         force = true,
                     )
-                    detailVm.fetchReviews(takerId, force = true)
+                    reviewsVm.fetchReviews(takerId, force = true)
                 }
                 is Result.Error -> {
                     bs.btnSubmitReview.isEnabled = true
@@ -1198,7 +1415,7 @@ class TakerDetailActivity : AppCompatActivity() {
     }
 
     private fun observePostState() {
-        detailVm.takerPostsState.observe(this) { r ->
+        postsVm.takerPostsState.observe(this) { r ->
             when (r) {
                 is Result.Success -> renderPosts(r.data.posts)
                 is Result.Error -> {
@@ -1213,7 +1430,7 @@ class TakerDetailActivity : AppCompatActivity() {
     }
 
     private fun observePostActionStates() {
-        detailVm.togglePostImageLikeState.observe(this) { result ->
+        postsVm.togglePostImageLikeState.observe(this) { result ->
             when (result) {
                 is Result.Success -> {
                     currentPosts = currentPosts.map { post ->
@@ -1240,7 +1457,7 @@ class TakerDetailActivity : AppCompatActivity() {
             }
         }
 
-        detailVm.togglePostSaveState.observe(this) { result ->
+        postsVm.togglePostSaveState.observe(this) { result ->
             when (result) {
                 is Result.Success -> {
                     currentPosts = currentPosts.map { post ->
@@ -1294,7 +1511,7 @@ class TakerDetailActivity : AppCompatActivity() {
             toast(getString(R.string.cannot_like_own_image))
             return
         }
-        detailVm.toggleTakerPostImageLike(imageId, session.getRole(), session.getActiveActorId(), like)
+        postsVm.toggleTakerPostImageLike(imageId, session.getRole(), session.getActiveActorId(), like)
     }
 
     private fun vmTogglePostSave(postId: Int, save: Boolean) {
@@ -1302,13 +1519,13 @@ class TakerDetailActivity : AppCompatActivity() {
             toast(getString(R.string.cannot_save_own_post))
             return
         }
-        detailVm.toggleTakerPostSave(postId, session.getRole(), session.getActiveActorId(), save)
+        postsVm.toggleTakerPostSave(postId, session.getRole(), session.getActiveActorId(), save)
     }
 
     private fun fetchPosts() {
         val viewerRole = if (session.isLoggedIn() && !session.isGuest()) session.getRole() else null
         val viewerId = if (session.isLoggedIn() && !session.isGuest()) session.getActiveActorId() else null
-        detailVm.fetchTakerPosts(takerId, viewerRole, viewerId)
+        postsVm.fetchTakerPosts(takerId, viewerRole, viewerId)
     }
 
     private fun renderHeroImage(fullUrl: String?, thumbUrl: String?) {
@@ -1343,6 +1560,8 @@ class TakerDetailActivity : AppCompatActivity() {
 
     private fun styleTopBar() {
         b.toolbar.navigationIcon?.setTint(getColor(android.R.color.white))
+        b.btnReportTaker.setColorFilter(getColor(android.R.color.white))
+        renderFavoriteButton()
     }
 
     private fun openPost(post: TakerPost) {

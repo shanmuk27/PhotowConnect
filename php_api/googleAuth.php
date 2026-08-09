@@ -30,9 +30,14 @@ if (empty($googleData['sub']) || empty($googleData['email'])) {
 }
 
 $expectedAudience = trim((string)GOOGLE_SERVER_CLIENT_ID);
-if ($expectedAudience !== '' && !hash_equals($expectedAudience, (string)($googleData['aud'] ?? ''))) {
+if ($expectedAudience === '') {
+    respond(false, 'Google sign-in is not configured for this app', [], 503);
+}
+if (!hash_equals($expectedAudience, (string)($googleData['aud'] ?? ''))) {
     respond(false, 'Google sign-in is not configured for this app', [], 401);
 }
+
+rateLimit('google-auth-ip:' . clientIpIdentifier(), 'google-auth', 30, 900);
 
 $emailVerified = $googleData['email_verified'] ?? false;
 if (!($emailVerified === true || $emailVerified === 'true' || $emailVerified === '1' || $emailVerified === 1)) {
@@ -41,7 +46,10 @@ if (!($emailVerified === true || $emailVerified === 'true' || $emailVerified ===
 
 $googleId = $googleData['sub'];
 $email = $googleData['email'];
-$name = $googleData['name'] ?? 'Google User';
+$name = trim((string)($googleData['name'] ?? 'Google User'));
+if ($name === '') {
+    $name = 'Google User';
+}
 
 try {
     $db = getDB();
@@ -54,10 +62,28 @@ try {
     $userId = 0;
     
     if (!$user) {
-        // Create new user explicitly providing NULL for phone to bypass strict mode
-        $insert = $db->prepare("INSERT INTO users (google_id, email) VALUES (?, ?)");
-        $insert->execute([$googleId, $email]);
+        $columns = ['google_id', 'email'];
+        $values = [$googleId, $email];
+
+        if (tableHasColumn($db, 'users', 'password_hash')) {
+            $columns[] = 'password_hash';
+            $values[] = null;
+        }
+        if (tableHasColumn($db, 'users', 'phone')) {
+            $columns[] = 'phone';
+            $values[] = null;
+        }
+
+        $placeholders = implode(',', array_fill(0, count($columns), '?'));
+        $insert = $db->prepare('INSERT INTO users (' . implode(',', $columns) . ') VALUES (' . $placeholders . ')');
+        $insert->execute($values);
         $userId = $db->lastInsertId();
+        $user = [
+            'id' => $userId,
+            'google_id' => $googleId,
+            'email' => $email,
+            'phone' => null,
+        ];
     } else {
         $userId = $user['id'];
         // Update google_id if it was missing (e.g. they registered via email first)

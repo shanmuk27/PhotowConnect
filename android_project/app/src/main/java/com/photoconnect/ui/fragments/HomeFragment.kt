@@ -78,11 +78,14 @@ import com.photoconnect.utils.toAbsoluteMediaUrl
 import com.photoconnect.utils.toDisplayDate
 import com.photoconnect.utils.toServiceLabel
 import com.photoconnect.utils.toast
-import com.photoconnect.viewmodel.HomeViewModel
+import com.photoconnect.viewmodel.HomeSearchViewModel
 import com.photoconnect.viewmodel.NotificationViewModel
 import com.photoconnect.viewmodel.PincodeViewModel
 import com.photoconnect.viewmodel.PlaceSuggestionViewModel
-import com.photoconnect.viewmodel.TakerDetailViewModel
+import com.photoconnect.viewmodel.SearchAlertViewModel
+import com.photoconnect.viewmodel.TakerProfileViewModel
+import com.photoconnect.viewmodel.TakerTrustViewModel
+import com.photoconnect.viewmodel.TrendingSearchViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -91,9 +94,12 @@ import javax.inject.Inject
 class HomeFragment : Fragment() {
     private var _binding: FragmentHomeBinding? = null
     private val binding get() = _binding!!
-    private val viewModel: HomeViewModel by viewModels()
+    private val viewModel: HomeSearchViewModel by viewModels()
+    private val trendingVm: TrendingSearchViewModel by viewModels()
+    private val searchAlertVm: SearchAlertViewModel by viewModels()
     private val notificationsVm: NotificationViewModel by viewModels()
-    private val detailVm: TakerDetailViewModel by viewModels()
+    private val detailVm: TakerProfileViewModel by viewModels()
+    private val trustVm: TakerTrustViewModel by viewModels()
     private val pincodeVm: PincodeViewModel by viewModels()
     private val placeVm: PlaceSuggestionViewModel by viewModels()
 
@@ -147,6 +153,7 @@ class HomeFragment : Fragment() {
     private var trendingSearches: List<TrendingSearch> = emptyList()
     private var compareMode: Boolean = false
     private var comparedTakers: List<Taker> = emptyList()
+    private var canViewTakerLocations: Boolean = false
     private var lastRecordedSearchKey: String? = null
     private var lastRecordedSearchAt: Long = 0L
     private var suppressSearchCallbacks = false
@@ -202,8 +209,9 @@ class HomeFragment : Fragment() {
         observeState()
         observeSearchExtras()
         observePlaceSuggestions()
+        observeLocationVisibility()
         applyFilters(force = true)
-        viewModel.fetchTrendingSearches()
+        trendingVm.fetchTrendingSearches()
         checkNetworkState()
     }
 
@@ -246,7 +254,7 @@ class HomeFragment : Fragment() {
     }
     
     private fun registerNetworkCallback() {
-        val cm = requireContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val cm = requireContext().getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
         val request = android.net.NetworkRequest.Builder()
             .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
@@ -263,7 +271,7 @@ class HomeFragment : Fragment() {
 
     private fun unregisterNetworkCallback() {
         if (networkCallback != null) {
-            val cm = requireContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            val cm = requireContext().getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
             try { cm.unregisterNetworkCallback(networkCallback!!) } catch (e: Exception) {}
             networkCallback = null
         }
@@ -297,6 +305,27 @@ class HomeFragment : Fragment() {
             }
             detailVm.fetchTakerProfile(session.getTakerActorId())
         }
+    }
+
+    private fun observeLocationVisibility() {
+        takerAdapter.updateLocationVisibility(canViewTakerLocations)
+        if (!session.isLoggedIn() || session.isGuest()) return
+        trustVm.trustStatusState.observe(viewLifecycleOwner) { result ->
+            if (result !is Result.Success) return@observe
+            val takerStage = result.data.takerTrust?.stage?.lowercase().orEmpty()
+            val canView = result.data.studioTrust?.canBook == true ||
+                takerStage in setOf("verified", "trusted", "pro_verified")
+            if (canViewTakerLocations != canView) {
+                canViewTakerLocations = canView
+                takerAdapter.updateLocationVisibility(canView)
+                renderVisibleLists(animate = false)
+            }
+        }
+        trustVm.fetchTrustStatus(
+            takerId = session.getTakerActorId().takeIf { session.hasTakerFeatures() && it > 0 },
+            clientId = session.getClientActorId().takeIf { session.hasClientFeatures() && it > 0 },
+            force = true,
+        )
     }
 
     private fun renderHeaderProfile(fullUrl: String?, thumbUrl: String?) {
@@ -738,7 +767,7 @@ class HomeFragment : Fragment() {
         }
         val parsed = parseSearchQuery(liveSearchQuery)
         val serviceTypes = selectedService?.let { listOf(it) } ?: parsed.serviceTypes.toList()
-        viewModel.saveSearchAlert(
+        searchAlertVm.saveSearchAlert(
             SearchAlertRequest(
                 queryText = liveSearchQuery,
                 locationText = parsed.serverLocationQuery,
@@ -779,7 +808,7 @@ class HomeFragment : Fragment() {
         if (eventKey == lastRecordedSearchKey && now - lastRecordedSearchAt < 30_000L) return
         lastRecordedSearchKey = eventKey
         lastRecordedSearchAt = now
-        viewModel.recordSearchEvent(
+        trendingVm.recordSearchEvent(
             SearchEventRequest(
                 eventType = "search",
                 queryText = liveSearchQuery,
@@ -1066,7 +1095,7 @@ class HomeFragment : Fragment() {
         showNotificationMessage(notification)
         if (!notification.isRead) {
             markNotificationReadLocally(notification.id)
-            searchHandler.postDelayed({ notificationsVm.markRead(notification.id) }, 500L)
+            searchHandler.postDelayed({ notificationsVm.markRead(notification) }, 500L)
         }
     }
 
@@ -1141,7 +1170,7 @@ class HomeFragment : Fragment() {
                 TakerDetailActivity.EXTRA_SERVICES,
                 arrayListOf(service).filter { it.isNotBlank() }.let(::ArrayList)
             )
-            putExtra(TakerDetailActivity.EXTRA_CITY, city)
+            putExtra(TakerDetailActivity.EXTRA_CITY, city.takeIf { canViewTakerLocations }.orEmpty())
             putExtra(TakerDetailActivity.EXTRA_IMG, imageUrl)
             putExtra(TakerDetailActivity.EXTRA_THUMB, thumbUrl)
         })
@@ -1290,13 +1319,13 @@ class HomeFragment : Fragment() {
     }
 
     private fun observeSearchExtras() {
-        viewModel.trendingState.observe(viewLifecycleOwner) { result ->
+        trendingVm.trendingState.observe(viewLifecycleOwner) { result ->
             if (result is Result.Success) {
                 trendingSearches = result.data.trending
                 updateSearchSuggestions(liveSearchQuery)
             }
         }
-        viewModel.searchAlertState.observe(viewLifecycleOwner) { result ->
+        searchAlertVm.searchAlertState.observe(viewLifecycleOwner) { result ->
             when (result) {
                 is Result.Success -> requireContext().toast(getString(R.string.home_search_alert_saved))
                 is Result.Error -> requireContext().toast(result.message)
@@ -1345,6 +1374,7 @@ class HomeFragment : Fragment() {
         takerAdapter.submitList(filteredTakers.take(visibleTakerCount))
         takerAdapter.updateAvailabilityDate(selectedDate)
         takerAdapter.updateFavorites(favoriteTakerIds)
+        takerAdapter.updateLocationVisibility(canViewTakerLocations)
         takerAdapter.updateCompareState(compareMode, comparedTakers.map { it.id }.toSet())
         featuredAdapter.submitList(filteredFeatured)
         featuredAdapter.updateFavorites(favoriteTakerIds)
@@ -1371,6 +1401,7 @@ class HomeFragment : Fragment() {
         visibleTakerCount = minOf(filteredTakersForDisplay.size, visibleTakerCount + TAKER_BATCH_STEP)
         takerAdapter.submitList(filteredTakersForDisplay.take(visibleTakerCount))
         takerAdapter.updateFavorites(favoriteTakerIds)
+        takerAdapter.updateLocationVisibility(canViewTakerLocations)
         binding.scrollHomeContent.post { loadMoreTakersIfNeeded() }
     }
 
@@ -2594,7 +2625,7 @@ class HomeFragment : Fragment() {
         if (clean.length < 2) return
         val next = (listOf(clean) + recentSearches().filterNot { it.equals(clean, ignoreCase = true) }).take(6)
         requireContext()
-            .getSharedPreferences("home_search", android.content.Context.MODE_PRIVATE)
+            .getSharedPreferences("home_search", Context.MODE_PRIVATE)
             .edit()
             .putString("recent", next.joinToString("\n"))
             .apply()
@@ -2602,7 +2633,7 @@ class HomeFragment : Fragment() {
 
     private fun recentSearches(): List<String> =
         requireContext()
-            .getSharedPreferences("home_search", android.content.Context.MODE_PRIVATE)
+            .getSharedPreferences("home_search", Context.MODE_PRIVATE)
             .getString("recent", "")
             .orEmpty()
             .lineSequence()
@@ -2732,7 +2763,7 @@ class HomeFragment : Fragment() {
 
     private fun openDetail(taker: Taker) {
         val parsed = parseSearchQuery(liveSearchQuery)
-        viewModel.recordSearchEvent(
+        trendingVm.recordSearchEvent(
             SearchEventRequest(
                 eventType = "click",
                 queryText = liveSearchQuery,
@@ -2753,7 +2784,12 @@ class HomeFragment : Fragment() {
             putExtra(TakerDetailActivity.EXTRA_NAME, taker.fullName)
             putExtra(TakerDetailActivity.EXTRA_SVC, defaultService)
             putStringArrayListExtra(TakerDetailActivity.EXTRA_SERVICES, ArrayList(services))
-            putExtra(TakerDetailActivity.EXTRA_CITY, listOf(taker.city, taker.state).filter { it.isNotBlank() }.joinToString(", "))
+            val locationText = if (canViewTakerLocations) {
+                listOf(taker.city, taker.state).filter { it.isNotBlank() }.joinToString(", ")
+            } else {
+                ""
+            }
+            putExtra(TakerDetailActivity.EXTRA_CITY, locationText)
             putExtra(TakerDetailActivity.EXTRA_RATING, taker.avgRating)
             putExtra(TakerDetailActivity.EXTRA_IMG, taker.profileImageUrl)
             putExtra(TakerDetailActivity.EXTRA_THUMB, taker.profileThumbUrl)

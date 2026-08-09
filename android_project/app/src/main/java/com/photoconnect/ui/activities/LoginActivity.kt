@@ -23,6 +23,7 @@ import com.photoconnect.debug.ErrorConsoleRecorder
 import com.photoconnect.model.SubmitHelpTicketRequest
 import com.photoconnect.network.PhotoConnectApiService
 import com.photoconnect.model.OtpVerificationData
+import com.photoconnect.model.SendOtpData
 import com.photoconnect.repository.Result
 import com.photoconnect.utils.SessionManager
 import com.photoconnect.utils.LanguagePickerBottomSheet
@@ -63,6 +64,7 @@ class LoginActivity : AppCompatActivity() {
     private var forgotLastVerifiedOtp = ""
     private var forgotPhoneCooldownTimer: CountDownTimer? = null
     private var forgotPhoneCooldownActive = false
+    private var forgotPhoneVerificationToken = ""
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s); b = ActivityLoginBinding.inflate(layoutInflater); setContentView(b.root)
@@ -180,8 +182,8 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun startGoogleSignIn() {
-        val serverClientId = getString(R.string.google_server_client_id).trim()
-        if (serverClientId.isBlank() || serverClientId == "YOUR_SERVER_CLIENT_ID") {
+        val serverClientId = getString(R.string.default_web_client_id).trim()
+        if (serverClientId.isBlank()) {
             toast(getString(R.string.google_sign_in_not_configured))
             return
         }
@@ -228,15 +230,16 @@ class LoginActivity : AppCompatActivity() {
                 forgotOtpVerified = false
                 forgotResetButton?.isEnabled = false
             }
-            if (otp.length == 6 && forgotIdentity.isNotBlank() && !forgotOtpVerified && !forgotOtpVerifying) {
-                forgotOtpVerifying = true
-                setForgotLoading(true, getString(R.string.reset_password_verifying_code))
-                if (forgotUsesEmail) {
-                    vm.verifyEmailOtp(forgotIdentity, otp)
-                } else {
-                    vm.verifyOtp(forgotIdentity, otp)
-                }
+            if (otp.length == 6) {
+                etOtp.post { tryVerifyForgotOtp() }
             }
+        }
+        etOtp.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) tryVerifyForgotOtp()
+        }
+        etOtp.setOnEditorActionListener { _, _, _ ->
+            tryVerifyForgotOtp()
+            false
         }
 
         forgotSendButton?.setOnClickListener {
@@ -267,6 +270,7 @@ class LoginActivity : AppCompatActivity() {
             forgotOtpLayout?.error = null
             forgotOtpVerified = false
             forgotLastVerifiedOtp = ""
+            forgotPhoneVerificationToken = ""
         }
 
         forgotResetButton?.setOnClickListener {
@@ -294,7 +298,12 @@ class LoginActivity : AppCompatActivity() {
                 forgotConfirmPasswordLayout?.error = getString(R.string.error_passwords_no_match)
                 return@setOnClickListener
             }
-            vm.resetPassword(forgotIdentity, otp, password)
+            vm.resetPassword(
+                forgotIdentity,
+                otp,
+                password,
+                phoneVerificationToken = if (forgotUsesEmail) null else forgotPhoneVerificationToken,
+            )
         }
 
             forgotDialog = MaterialAlertDialogBuilder(this)
@@ -315,8 +324,14 @@ class LoginActivity : AppCompatActivity() {
                     forgotSendButton = null
                     forgotResetButton = null
                     forgotProgress = null
+                    forgotPhoneVerificationToken = ""
                 }
                 dialog.show()
+                val metrics = resources.displayMetrics
+                dialog.window?.setLayout(
+                    (metrics.widthPixels * 0.92f).toInt(),
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                )
                 dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             }
     }
@@ -447,13 +462,26 @@ class LoginActivity : AppCompatActivity() {
         when (result) {
             is Result.Loading -> setForgotLoading(true, getString(R.string.reset_password_sending_code))
             is Result.Success -> {
+                val data = result.data
+                // Guard: check sent == true before showing the OTP input.
+                // If the server accepted the call but didn't actually dispatch
+                // the WhatsApp OTP, don't start the timer.
+                if (data is SendOtpData && data.sent == false && !forgotUsesEmail) {
+                    forgotIdentityField?.isEnabled = true
+                    setForgotLoading(false, getString(R.string.otp_send_failed_retry))
+                    return
+                }
                 stopForgotPhoneCooldown()
-                setForgotLoading(false, getString(R.string.reset_code_sent))
+                setForgotLoading(
+                    false,
+                    getString(if (forgotUsesEmail) R.string.reset_code_sent_email else R.string.reset_code_sent),
+                )
                 forgotIdentityField?.isEnabled = false
                 forgotResetFields?.visibility = View.VISIBLE
                 forgotOtpLayout?.isEnabled = true
                 forgotOtpField?.isEnabled = true
                 forgotResetButton?.isEnabled = false
+                forgotOtpField?.post { tryVerifyForgotOtp() }
             }
             is Result.Error -> {
                 forgotIdentityField?.isEnabled = true
@@ -491,6 +519,29 @@ class LoginActivity : AppCompatActivity() {
         forgotPhoneCooldownActive = false
     }
 
+    private fun tryVerifyForgotOtp() {
+        val otp = forgotOtpField?.text?.toString()?.trim().orEmpty()
+        if (
+            forgotDialog?.isShowing != true ||
+            otp.length != 6 ||
+            forgotIdentity.isBlank() ||
+            forgotOtpVerified ||
+            forgotOtpVerifying ||
+            otp == forgotLastVerifiedOtp
+        ) {
+            return
+        }
+
+        forgotOtpLayout?.error = null
+        forgotOtpVerifying = true
+        setForgotLoading(true, getString(R.string.reset_password_verifying_code))
+        if (forgotUsesEmail) {
+            vm.verifyEmailOtp(forgotIdentity, otp)
+        } else {
+            vm.verifyOtp(forgotIdentity, otp)
+        }
+    }
+
     private fun handleForgotVerifyResult(result: Result<OtpVerificationData>) {
         forgotOtpVerifying = result is Result.Loading
         when (result) {
@@ -498,6 +549,7 @@ class LoginActivity : AppCompatActivity() {
             is Result.Success -> {
                 forgotOtpVerified = result.data.verified && !result.data.verificationToken.isNullOrBlank()
                 if (!forgotOtpVerified) {
+                    forgotPhoneVerificationToken = ""
                     forgotLastVerifiedOtp = ""
                     forgotOtpField?.isEnabled = true
                     forgotOtpLayout?.isEnabled = true
@@ -505,6 +557,7 @@ class LoginActivity : AppCompatActivity() {
                     setForgotLoading(false, getString(R.string.invalid_otp))
                     return
                 }
+                forgotPhoneVerificationToken = if (forgotUsesEmail) "" else result.data.verificationToken.orEmpty()
                 forgotLastVerifiedOtp = forgotOtpField?.text?.toString()?.trim().orEmpty()
                 forgotOtpLayout?.error = null
                 forgotOtpField?.clearFocus()

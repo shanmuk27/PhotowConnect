@@ -22,7 +22,7 @@ import com.photoconnect.ui.adapters.EditablePostImage
 import com.photoconnect.ui.adapters.SelectedPostImageAdapter
 import com.photoconnect.utils.SessionManager
 import com.photoconnect.utils.toast
-import com.photoconnect.viewmodel.TakerDetailViewModel
+import com.photoconnect.viewmodel.TakerPostsViewModel
 import com.photoconnect.workers.PostUploadWorker
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -56,7 +56,7 @@ class CreatePostActivity : AppCompatActivity() {
     }
 
     private lateinit var b: ActivityCreatePostBinding
-    private val vm: TakerDetailViewModel by viewModels()
+    private val vm: TakerPostsViewModel by viewModels()
     private val selectedImages = mutableListOf<EditablePostImage>()
     private val imageAdapter = SelectedPostImageAdapter { index -> removeImage(index) }
     private var editPostId = 0
@@ -200,7 +200,7 @@ class CreatePostActivity : AppCompatActivity() {
                     )
                 }.onSuccess {
                     toast(getString(R.string.post_upload_queued))
-                    setResult(Activity.RESULT_OK)
+                    setResult(RESULT_OK)
                     finish()
                 }.onFailure {
                     setSubmitting(false)
@@ -215,7 +215,7 @@ class CreatePostActivity : AppCompatActivity() {
                     setSubmitting(true)
                 }
                 is Result.Success -> {
-                    setResult(Activity.RESULT_OK)
+                    setResult(RESULT_OK)
                     finish()
                 }
                 is Result.Error -> {
@@ -230,7 +230,7 @@ class CreatePostActivity : AppCompatActivity() {
                 is Result.Loading -> setSubmitting(true)
                 is Result.Success -> {
                     toast(getString(R.string.post_updated))
-                    setResult(Activity.RESULT_OK)
+                    setResult(RESULT_OK)
                     finish()
                 }
                 is Result.Error -> {
@@ -260,6 +260,20 @@ class CreatePostActivity : AppCompatActivity() {
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
         }
+    }
+
+    private fun releaseReadPermission(uri: Uri) {
+        runCatching {
+            contentResolver.releasePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        selectedImages.forEach { releaseReadPermission(it.uri) }
     }
 
     private fun renderSelectedImages() {

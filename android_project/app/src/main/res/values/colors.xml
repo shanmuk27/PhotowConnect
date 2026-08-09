@@ -1,30 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- ══════════════════════════════════════════════
-         PhotoConnect — Premium Photography App Palette
-         Primary: Deep Slate Blue (#1E293B)
-         Secondary: Warm Amber (#F59E0B)
-         Inspired by VSCO, Unsplash, Behance
+         PhotoConnect — Brand Palette
+         Primary:   Deep Navy    #0F1C2E / #1A2B45
+         Secondary: Vivid Orange #F97316 / #FF6A00
+         Accent:    Warm White   #F8FAFC
+         Inspired by the app logo: camera + handshake + location pin
     ══════════════════════════════════════════════ -->
 
-    <!-- LIGHT THEME colors -->
-    <!-- Primary (camera green), secondary (action rose), tertiary (creative indigo) -->
-    <color name="md_theme_light_primary">#0F766E</color>
+    <!-- ── LIGHT THEME ── -->
+
+    <!-- Primary: Deep Navy -->
+    <color name="md_theme_light_primary">#0F1C2E</color>
     <color name="md_theme_light_onPrimary">#FFFFFF</color>
-    <color name="md_theme_light_primaryContainer">#CCFBF1</color>
-    <color name="md_theme_light_onPrimaryContainer">#042F2E</color>
+    <color name="md_theme_light_primaryContainer">#D6E4F7</color>
+    <color name="md_theme_light_onPrimaryContainer">#061120</color>
 
-    <!-- Secondary -->
-    <color name="md_theme_light_secondary">#E11D48</color>
+    <!-- Secondary: Vivid Orange -->
+    <color name="md_theme_light_secondary">#F97316</color>
     <color name="md_theme_light_onSecondary">#FFFFFF</color>
-    <color name="md_theme_light_secondaryContainer">#FFE4E6</color>
-    <color name="md_theme_light_onSecondaryContainer">#881337</color>
+    <color name="md_theme_light_secondaryContainer">#FFEDE0</color>
+    <color name="md_theme_light_onSecondaryContainer">#7A2E00</color>
 
-    <!-- Tertiary -->
-    <color name="md_theme_light_tertiary">#4F46E5</color>
+    <!-- Tertiary: Amber-Gold (from logo glow) -->
+    <color name="md_theme_light_tertiary">#F59E0B</color>
     <color name="md_theme_light_onTertiary">#FFFFFF</color>
-    <color name="md_theme_light_tertiaryContainer">#E0E7FF</color>
-    <color name="md_theme_light_onTertiaryContainer">#312E81</color>
+    <color name="md_theme_light_tertiaryContainer">#FEF3C7</color>
+    <color name="md_theme_light_onTertiaryContainer">#78350F</color>
 
     <!-- Error -->
     <color name="md_theme_light_error">#EF4444</color>
@@ -32,43 +34,43 @@
     <color name="md_theme_light_errorContainer">#FEE2E2</color>
     <color name="md_theme_light_onErrorContainer">#7F1D1D</color>
 
-    <!-- Background / Surface (Clean, Warm White) -->
-    <color name="md_theme_light_background">#F7F9F7</color>
-    <color name="md_theme_light_onBackground">#101815</color>
+    <!-- Background / Surface (clean off-white) -->
+    <color name="md_theme_light_background">#F8FAFC</color>
+    <color name="md_theme_light_onBackground">#0F1C2E</color>
     <color name="md_theme_light_surface">#FFFFFF</color>
-    <color name="md_theme_light_onSurface">#101815</color>
-    <color name="md_theme_light_surfaceVariant">#EEF4F0</color>
-    <color name="md_theme_light_onSurfaceVariant">#52625B</color>
-    <color name="md_theme_light_surfaceTint">#0F766E</color>
+    <color name="md_theme_light_onSurface">#0F1C2E</color>
+    <color name="md_theme_light_surfaceVariant">#EEF2F7</color>
+    <color name="md_theme_light_onSurfaceVariant">#4A5568</color>
+    <color name="md_theme_light_surfaceTint">#F97316</color>
 
     <!-- Outline -->
-    <color name="md_theme_light_outline">#90A39B</color>
-    <color name="md_theme_light_outlineVariant">#DCE7E2</color>
+    <color name="md_theme_light_outline">#94A3B8</color>
+    <color name="md_theme_light_outlineVariant">#E2E8F0</color>
 
     <!-- Inverse -->
-    <color name="md_theme_light_inverseSurface">#18231F</color>
-    <color name="md_theme_light_inverseOnSurface">#EEF4F0</color>
-    <color name="md_theme_light_inversePrimary">#5EEAD4</color>
+    <color name="md_theme_light_inverseSurface">#0F1C2E</color>
+    <color name="md_theme_light_inverseOnSurface">#F8FAFC</color>
+    <color name="md_theme_light_inversePrimary">#93C5FD</color>
 
+    <!-- ── DARK THEME ── -->
 
-    <!-- DARK THEME colors -->
-    <!-- Primary -->
-    <color name="md_theme_dark_primary">#5EEAD4</color>
-    <color name="md_theme_dark_onPrimary">#042F2E</color>
-    <color name="md_theme_dark_primaryContainer">#115E59</color>
-    <color name="md_theme_dark_onPrimaryContainer">#CCFBF1</color>
+    <!-- Primary: Bright Navy-Blue (legible on dark) -->
+    <color name="md_theme_dark_primary">#93C5FD</color>
+    <color name="md_theme_dark_onPrimary">#0A1628</color>
+    <color name="md_theme_dark_primaryContainer">#1A2B45</color>
+    <color name="md_theme_dark_onPrimaryContainer">#D6E4F7</color>
 
-    <!-- Secondary -->
-    <color name="md_theme_dark_secondary">#FDA4AF</color>
-    <color name="md_theme_dark_onSecondary">#881337</color>
-    <color name="md_theme_dark_secondaryContainer">#BE123C</color>
-    <color name="md_theme_dark_onSecondaryContainer">#FFE4E6</color>
+    <!-- Secondary: Soft Orange (legible on dark) -->
+    <color name="md_theme_dark_secondary">#FB923C</color>
+    <color name="md_theme_dark_onSecondary">#431407</color>
+    <color name="md_theme_dark_secondaryContainer">#7A2E00</color>
+    <color name="md_theme_dark_onSecondaryContainer">#FFEDE0</color>
 
     <!-- Tertiary -->
-    <color name="md_theme_dark_tertiary">#A5B4FC</color>
-    <color name="md_theme_dark_onTertiary">#312E81</color>
-    <color name="md_theme_dark_tertiaryContainer">#4338CA</color>
-    <color name="md_theme_dark_onTertiaryContainer">#E0E7FF</color>
+    <color name="md_theme_dark_tertiary">#FCD34D</color>
+    <color name="md_theme_dark_onTertiary">#451A03</color>
+    <color name="md_theme_dark_tertiaryContainer">#78350F</color>
+    <color name="md_theme_dark_onTertiaryContainer">#FEF3C7</color>
 
     <!-- Error -->
     <color name="md_theme_dark_error">#F87171</color>
@@ -76,46 +78,109 @@
     <color name="md_theme_dark_errorContainer">#991B1B</color>
     <color name="md_theme_dark_onErrorContainer">#FEE2E2</color>
 
-    <!-- Background / Surface -->
-    <color name="md_theme_dark_background">#0B1110</color>
-    <color name="md_theme_dark_onBackground">#E5EEE9</color>
-    <color name="md_theme_dark_surface">#121B18</color>
-    <color name="md_theme_dark_onSurface">#E5EEE9</color>
-    <color name="md_theme_dark_surfaceVariant">#20312C</color>
-    <color name="md_theme_dark_onSurfaceVariant">#A7B8B1</color>
-    <color name="md_theme_dark_surfaceTint">#5EEAD4</color>
+    <!-- Background / Surface (rich dark navy) -->
+    <color name="md_theme_dark_background">#070E18</color>
+    <color name="md_theme_dark_onBackground">#E8EDF5</color>
+    <color name="md_theme_dark_surface">#0C1526</color>
+    <color name="md_theme_dark_onSurface">#E8EDF5</color>
+    <color name="md_theme_dark_surfaceVariant">#162032</color>
+    <color name="md_theme_dark_onSurfaceVariant">#94A3B8</color>
+    <color name="md_theme_dark_surfaceTint">#FB923C</color>
 
     <!-- Outline -->
-    <color name="md_theme_dark_outline">#7F938C</color>
-    <color name="md_theme_dark_outlineVariant">#2B3D37</color>
+    <color name="md_theme_dark_outline">#475569</color>
+    <color name="md_theme_dark_outlineVariant">#1E2D42</color>
 
     <!-- Inverse -->
-    <color name="md_theme_dark_inverseSurface">#E5EEE9</color>
-    <color name="md_theme_dark_inverseOnSurface">#101815</color>
-    <color name="md_theme_dark_inversePrimary">#0F766E</color>
+    <color name="md_theme_dark_inverseSurface">#E8EDF5</color>
+    <color name="md_theme_dark_inverseOnSurface">#0F1C2E</color>
+    <color name="md_theme_dark_inversePrimary">#0F1C2E</color>
 
     <!-- ══════════════════════════════════════════════
-         Semantic aliases
+         Semantic Aliases
     ══════════════════════════════════════════════ -->
     <color name="colorPrimary">@color/md_theme_light_primary</color>
-    <color name="colorPrimaryDark">#042F2E</color>
+    <color name="colorPrimaryDark">#070E18</color>
     <color name="colorAccent">@color/md_theme_light_secondary</color>
     <color name="colorBackground">@color/md_theme_light_background</color>
     <color name="colorSurface">@color/md_theme_light_surface</color>
     <color name="colorTextPrimary">@color/md_theme_light_onBackground</color>
     <color name="colorTextSecondary">@color/md_theme_light_onSurfaceVariant</color>
 
-    <!-- Status colours (availability) -->
+    <!-- Brand direct references -->
+    <color name="brandNavy">#0F1C2E</color>
+    <color name="brandNavyLight">#1A2B45</color>
+    <color name="brandOrange">#F97316</color>
+    <color name="brandOrangeLight">#FFEDE0</color>
+    <color name="brandOrangeDark">#EA6200</color>
+    <color name="brandGold">#F59E0B</color>
+    <color name="brandWhite">#FFFFFF</color>
+
+    <!-- Status colours -->
     <color name="colorAvailable">#10B981</color>
     <color name="colorBooked">#EF4444</color>
     <color name="colorNotAvailable">#94A3B8</color>
     <color name="colorPending">#F59E0B</color>
 
     <!-- Star rating -->
-    <color name="colorStar">#FBBF24</color>
+    <color name="colorStar">#F97316</color>
     <color name="colorStarEmpty">#E2E8F0</color>
 
-    <!-- Gradient start/end -->
-    <color name="gradientStart">#0F766E</color>
-    <color name="gradientEnd">#4F46E5</color>
+    <!-- Gradient anchors (orange → navy) -->
+    <color name="gradientStart">#FF6A00</color>
+    <color name="gradientMid">#F97316</color>
+    <color name="gradientEnd">#0F1C2E</color>
+
+    <!-- ══════════════════════════════════════════════
+         Glassmorphism overlays
+    ══════════════════════════════════════════════ -->
+    <color name="glassWhite">#33FFFFFF</color>
+    <color name="glassNavy">#880F1C2E</color>
+    <color name="glassOrange">#22F97316</color>
+
+    <!-- Stronger glass variants for card surfaces -->
+    <color name="glassSurface">#CCFFFFFF</color>       <!-- light mode glass card bg -->
+    <color name="glassSurfaceDark">#CC0C1526</color>   <!-- dark mode glass card bg -->
+    <color name="glassBorder">#40FFFFFF</color>         <!-- subtle white rim on glass -->
+    <color name="glassBorderDark">#261E2D42</color>     <!-- subtle dark rim on glass -->
+
+    <!-- ══════════════════════════════════════════════
+         Soft / Pastel palette (Soft UI accents)
+    ══════════════════════════════════════════════ -->
+    <color name="softOrangePastel">#FFF0E0</color>      <!-- very light peach -->
+    <color name="softBluePastel">#E8F0FF</color>        <!-- powder blue -->
+    <color name="softGreenPastel">#E6FAF0</color>       <!-- mint -->
+    <color name="softPurplePastel">#F0EAFF</color>      <!-- lavender -->
+    <color name="softNeutral">#F4F4F6</color>           <!-- near-white neutral -->
+    <color name="softNeutralDark">#1A2236</color>       <!-- dark neutral surface -->
+
+    <!-- ══════════════════════════════════════════════
+         Neumorphism shadow tokens
+         Use as elevation shadows behind Neumorphic elements
+    ══════════════════════════════════════════════ -->
+    <color name="neoShadowLight">#FFFFFFCC</color>      <!-- top-left highlight -->
+    <color name="neoShadowDark">#B8C4D8</color>         <!-- bottom-right shadow (light mode) -->
+    <color name="neoShadowLightDark">#070E18CC</color>  <!-- dark mode highlight -->
+    <color name="neoShadowDarkDark">#030810</color>     <!-- dark mode shadow -->
+
+    <!-- ══════════════════════════════════════════════
+         Glow / ambient light accents
+    ══════════════════════════════════════════════ -->
+    <color name="glowOrange">#44F97316</color>          <!-- orange ambient glow -->
+    <color name="glowBlue">#3393C5FD</color>            <!-- blue ambient glow -->
+    <color name="glowNavy">#440F1C2E</color>            <!-- navy ambient glow -->
+
+    <!-- ══════════════════════════════════════════════
+         Gradient mesh anchors (multi-stop backgrounds)
+    ══════════════════════════════════════════════ -->
+    <color name="meshStart">#0F1C2E</color>
+    <color name="meshMid1">#1A2B45</color>
+    <color name="meshMid2">#7C3AED</color>              <!-- purple accent stop -->
+    <color name="meshEnd">#F97316</color>
+
+    <!-- Scrim strengths -->
+    <color name="scrim20">#33000000</color>
+    <color name="scrim40">#66000000</color>
+    <color name="scrim60">#99000000</color>
+    <color name="scrim80">#CC000000</color>
 </resources>
